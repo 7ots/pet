@@ -8,7 +8,7 @@
  * window, the next task opens it again.
  */
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDesktop } from './control.mjs';
 import { homeFile } from './paths.mjs';
@@ -30,7 +30,9 @@ export function createOwnScreen({ name = 'ot', log = () => {}, sleep = (ms) => n
   const up = () => display && procs[0] && procs[0].exitCode == null && !procs[0].killed;
   const launch = (cmd, args, env = {}) => {
     // a process group of its own: stop() takes the browser's and the terminal's helpers with it
-    const c = spawn(cmd, args, { stdio: 'ignore', detached: true, env: { ...process.env, DISPLAY: display, ...env } });
+    const e = { ...process.env, DISPLAY: display, ...env };
+    for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+    const c = spawn(cmd, args, { stdio: 'ignore', detached: true, env: e });
     c.on('error', (e) => log(`own screen: ${cmd}: ${e.message}`));
     procs.push(c);
     return c;
@@ -53,7 +55,20 @@ export function createOwnScreen({ name = 'ot', log = () => {}, sleep = (ms) => n
     if (wm) launch(wm, wm === 'metacity' ? ['--replace'] : []);
     // gnome-terminal is a D-Bus service: in a bus of its own it opens here, not on your screen
     const term = await first(['xterm', 'kitty', 'alacritty', 'xfce4-terminal', 'lxterminal', 'konsole', 'tilix', 'gnome-terminal']);
-    if (term === 'gnome-terminal') (await has('dbus-run-session')) && launch('dbus-run-session', ['--', 'gnome-terminal', '--wait']);
+    if (term === 'gnome-terminal' && (await has('dbus-run-session'))) {
+      // a bus that only knows gnome-terminal: on a full session bus its server waits ~25 s for the desktop portal and
+      // the window never shows; and without GNOME_TERMINAL_* it won't try to reach the terminal you run 7ots from
+      const svc = join(home, 'dbus');
+      mkdirSync(svc, { recursive: true, mode: 0o700 });
+      const unit = ['/usr/share/dbus-1/services/org.gnome.Terminal.service', '/usr/local/share/dbus-1/services/org.gnome.Terminal.service'].find(existsSync);
+      if (unit) copyFileSync(unit, join(svc, 'org.gnome.Terminal.service'));
+      const conf = join(home, 'bus.conf');
+      const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      writeFileSync(conf, `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><servicedir>${esc(svc)}</servicedir>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>\n`, { mode: 0o600 });
+      launch('dbus-run-session', [...(unit ? [`--config-file=${conf}`] : []), '--', 'gnome-terminal', '--wait'], { GNOME_TERMINAL_SCREEN: undefined, GNOME_TERMINAL_SERVICE: undefined, NO_AT_BRIDGE: '1', GTK_USE_PORTAL: '0' });
+    }
     else if (term) launch(term, []);
     desktop = createDesktop({ display, dir: join(home, 'shots') });
     log(`own screen: ${display}${wm ? ` + ${wm}` : ''}${term ? ` + ${term}` : ''}`);
