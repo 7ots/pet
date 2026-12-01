@@ -39,7 +39,7 @@ rmSync(tmp, { recursive: true, force: true });
 if (bad) process.exit(1);
 
 // Unit tests (node:test).
-const testFiles = ['cli/lib/assistant.test.mjs', 'cli/lib/control.test.mjs'];
+const testFiles = ['cli/lib/assistant.test.mjs', 'cli/lib/control.test.mjs', 'cli/lib/webext.test.mjs'];
 let testBad = 0;
 for (const f of testFiles) {
   try {

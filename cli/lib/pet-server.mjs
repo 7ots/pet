@@ -71,6 +71,9 @@ import { createWake } from './wake.mjs';
 import { localVoices, synthesizeLocal, warmLocal } from './tts-local.mjs';
 import { createScreenWatcher } from './screen.mjs';
 import { createControl } from './control.mjs';
+import { cleanupCursor, createCursorDesktop } from './mpx.mjs';
+import { createOwnScreen } from './ownscreen.mjs';
+import { createWebBridge, createWebDesktop } from './webext.mjs';
 import { createSiteContext } from './prowl.mjs';
 import { createSenses } from './senses/index.mjs';
 import { ensureVendor, vendorFile, vendorStatus } from './senses/vendor.mjs';
@@ -435,9 +438,9 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
 
   // Uses the computer for you (access.control): screenshot → one action → again; it walks to where it clicks.
   const CONTROL_SAY = {
-    en: { done: 'Done.', stopped: 'Stopped.', taken: 'You moved the mouse: I stopped.', rejected: 'OK, I won’t.', steps: 'I ran out of steps, I stopped here.', no_vision: 'My brain can’t see images: pick one that can (Claude CLI or an API) in settings.', wayland: 'On Wayland I can’t move the mouse: log in with an X11 session (Xorg).', missing: 'I need {m} installed to use the mouse.', busy: 'I’m already doing something on your computer.', screen: 'I can’t see your screen.', screenshot: 'I can’t take a screenshot.', error: 'Something broke while I was at it.' },
-    es: { done: 'Listo.', stopped: 'Paré.', taken: 'Moviste el mouse: paré.', rejected: 'Ok, no lo hago.', steps: 'Se me acabaron los pasos, paré aquí.', no_vision: 'Mi cerebro no ve imágenes: elige uno que sí (Claude CLI o una API) en ajustes.', wayland: 'En Wayland no puedo mover el mouse: entra con una sesión X11 (Xorg).', missing: 'Necesito {m} instalado para usar el mouse.', busy: 'Ya estoy haciendo algo en tu computador.', screen: 'No logro ver tu pantalla.', screenshot: 'No puedo sacar una captura.', error: 'Algo se rompió mientras lo hacía.' },
-    pt: { done: 'Pronto.', stopped: 'Parei.', taken: 'Você mexeu o mouse: parei.', rejected: 'Ok, não faço.', steps: 'Acabaram meus passos, parei aqui.', no_vision: 'Meu cérebro não vê imagens: escolha um que veja (Claude CLI ou uma API) nas configurações.', wayland: 'No Wayland não consigo mover o mouse: entre numa sessão X11 (Xorg).', missing: 'Preciso do {m} instalado para usar o mouse.', busy: 'Já estou fazendo algo no seu computador.', screen: 'Não consigo ver sua tela.', screenshot: 'Não consigo tirar uma captura.', error: 'Algo quebrou enquanto eu fazia.' },
+    en: { done: 'Done.', stopped: 'Stopped.', taken: 'You moved the mouse: I stopped.', rejected: 'OK, I won’t.', steps: 'I ran out of steps, I stopped here.', no_vision: 'My brain can’t see images: pick one that can (Claude CLI or an API) in settings.', wayland: 'On Wayland I can’t move the mouse: log in with an X11 session (Xorg).', missing: 'I need {m} installed to use the mouse.', busy: 'I’m already doing something on your computer.', web: 'Connect the 7ots extension in Chrome first (settings → Use your computer).', screen: 'I can’t see your screen.', screenshot: 'I can’t take a screenshot.', error: 'Something broke while I was at it.' },
+    es: { done: 'Listo.', stopped: 'Paré.', taken: 'Moviste el mouse: paré.', rejected: 'Ok, no lo hago.', steps: 'Se me acabaron los pasos, paré aquí.', no_vision: 'Mi cerebro no ve imágenes: elige uno que sí (Claude CLI o una API) en ajustes.', wayland: 'En Wayland no puedo mover el mouse: entra con una sesión X11 (Xorg).', missing: 'Necesito {m} instalado para usar el mouse.', busy: 'Ya estoy haciendo algo en tu computador.', web: 'Conecta primero la extensión de 7ots en Chrome (ajustes → Usar tu computador).', screen: 'No logro ver tu pantalla.', screenshot: 'No puedo sacar una captura.', error: 'Algo se rompió mientras lo hacía.' },
+    pt: { done: 'Pronto.', stopped: 'Parei.', taken: 'Você mexeu o mouse: parei.', rejected: 'Ok, não faço.', steps: 'Acabaram meus passos, parei aqui.', no_vision: 'Meu cérebro não vê imagens: escolha um que veja (Claude CLI ou uma API) nas configurações.', wayland: 'No Wayland não consigo mover o mouse: entre numa sessão X11 (Xorg).', missing: 'Preciso do {m} instalado para usar o mouse.', busy: 'Já estou fazendo algo no seu computador.', web: 'Conecte primeiro a extensão do 7ots no Chrome (configurações → Usar seu computador).', screen: 'Não consigo ver sua tela.', screenshot: 'Não consigo tirar uma captura.', error: 'Algo quebrou enquanto eu fazia.' },
   };
   let controlLang = lang;
   const control = createControl({
@@ -453,14 +456,28 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
       broadcast({ control: { step }, ...(say ? { say } : {}), ...(point ? { point } : {}), gesture: 'point' });
     },
   });
+  // Where it works (config.control.target): your mouse ('mine'), its own mouse and keyboard on your screen
+  // ('cursor', MPX), a screen of its own ('screen', Xephyr); and websites in your Chrome ('web', the extension).
+  const web = createWebBridge({ confirm, name: identity.name, log });
+  const ownScreen = createOwnScreen({ name: identity.name, log });
+  let cursorDesk = null;
+  const deskFor = (where) => {
+    if (where === 'web') return createWebDesktop({ bridge: web });
+    const t = config.control?.target;
+    if (t === 'screen') return ownScreen.desktop;
+    if (t === 'cursor') return (cursorDesk ||= createCursorDesktop({ log }));
+    return undefined; // control.mjs's own: your mouse and keyboard
+  };
+  cleanupCursor().catch(() => {}); // a second cursor left by a crash
   /** Starts a goal in the background; it says how it went. → the immediate answer of control.run's checks. */
-  function startControl(goal, said = lang) {
+  function startControl(goal, said = lang, where = null) {
     if (config.access.control !== true) return Promise.resolve({ ok: false, error: 'off' });
     controlLang = said;
     const L = CONTROL_SAY[said] || CONTROL_SAY.en;
-    track({ type: 'tool', text: `control: ${String(goal).slice(0, 80)}` });
+    if (where === 'web' && !web.connected()) return Promise.resolve({ ok: false, error: 'web', said: L.web });
+    track({ type: 'tool', text: `control${where === 'web' ? ' (web)' : ''}: ${String(goal).slice(0, 80)}` });
     broadcast({ control: { goal, step: 0 }, thinking: true });
-    const p = control.run(goal).then((r) => {
+    const p = control.run(goal, { desktop: deskFor(where) }).then((r) => {
       const text = r.said || (L[r.ok ? 'done' : r.error] || L.error).replace('{m}', r.missing || '');
       lastSpoke = Date.now();
       pet.lastTalk = lastSpoke;
@@ -475,7 +492,7 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
   // The assistant: reminders that speak, notify and open the tab; notes it learns.
   const assistant = createAssistant({
     brain,
-    control: { on: () => config.access.control === true, start: (goal, said) => startControl(goal, said) },
+    control: { on: () => config.access.control === true, web: () => web.connected(), target: () => config.control?.target, start: (goal, said, where) => startControl(goal, said, where) },
     access: () => config.access,
     memoryTokens: () => config.memory.tokens,
     lang,
@@ -767,6 +784,8 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
       res.writeHead(200, { 'Content-Type': v.type, 'Content-Length': statSync(v.file).size, 'Cache-Control': 'max-age=86400' });
       return createReadStream(v.file).pipe(res);
     }
+    // the 7ots extension in your Chrome: its own pairing and token (webext.mjs)
+    if (p.startsWith('/web/') && p !== '/web/forget' && (await web.handle(req, res, p))) return;
     const authed = okToken(url.searchParams.get('token') || req.headers['x-7ots-token']);
     if (!authed) return json(401, { error: 'token' });
 
@@ -928,7 +947,7 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
         return json(off ? 200 : 502, { connected: !off, error: off ? undefined : e.message });
       }
     }
-    if (req.method === 'GET' && p === '/control') return json(200, { on: config.access.control === true, running: control.status });
+    if (req.method === 'GET' && p === '/control') return json(200, { on: config.access.control === true, running: control.status, target: config.control?.target || 'mine', web: web.status(), extension: join(PKG_ROOT, 'cli', 'extension') });
     if (req.method !== 'POST') return json(405, { error: 'method' });
     if (p === '/stt') {
       const chunks = [];
@@ -1082,12 +1101,15 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
       }
     }
     if (p === '/control/stop') return json(200, { ok: control.stop() });
+    if (p === '/web/forget') return web.forget(), json(200, { ok: true });
     if (p === '/control') {
       const goal = String(data.goal || '').trim().slice(0, 600);
       if (!goal) return json(400, { error: 'goal' });
       if (config.access.control !== true) return json(403, { error: 'off' });
       if (control.status) return json(409, { error: 'busy', running: control.status });
-      const r = data.wait ? await startControl(goal, data.lang || lang) : (startControl(goal, data.lang || lang), { ok: true, started: true });
+      const where = data.where === 'web' ? 'web' : null;
+      if (where && !web.connected()) return json(409, { error: 'web' });
+      const r = data.wait ? await startControl(goal, data.lang || lang, where) : (startControl(goal, data.lang || lang, where), { ok: true, started: true });
       return json(200, r);
     }
     if (p === '/screen/look') return json(200, { seen: config.access.screen ? await watcher.look({ force: true }) : null, enabled: config.access.screen });
@@ -1512,6 +1534,7 @@ ${keys.map((k) => FIELDS[k]).join('\n')}`;
     }
     if (d.screen?.every !== undefined) next.screen.every = Math.max(1, Math.min(60, Math.round(Number(d.screen.every)) || 5));
     if (d.control?.maxSteps !== undefined) next.control = { ...next.control, maxSteps: Math.max(1, Math.min(60, Math.round(Number(d.control.maxSteps)) || 25)) };
+    if (d.control?.target !== undefined) next.control = { ...next.control, target: ['mine', 'cursor', 'screen'].includes(d.control.target) ? d.control.target : 'mine' };
     let reload = false;
     if (d.voice) {
       const vk = d.voice.kind ?? next.voice.kind;
@@ -1576,6 +1599,10 @@ ${keys.map((k) => FIELDS[k]).join('\n')}`;
     wake.stop();
     watchers.stop();
     stopWatch();
+    control.stop();
+    ownScreen.stop();
+    cursorDesk?.close?.();
+    cleanupCursor().catch(() => {});
     savePet(pet);
     for (const c of clients) c.end();
     server.close();

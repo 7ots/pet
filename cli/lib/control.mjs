@@ -210,7 +210,8 @@ export function createDesktop({ kind = backend(), display = null, dir = null, ru
     },
     async activeApp() {
       if (kind === 'x11') {
-        const id = (await run('xdotool', ['getactivewindow'])).out;
+        // no window manager (its own screen): the window under the mouse
+        const id = (await run('xdotool', ['getactivewindow'])).out || (await run('xdotool', ['getmouselocation', '--shell'])).out.match(/WINDOW=(\d+)/)?.[1];
         if (!id) return '';
         const [t, c] = await Promise.all([run('xdotool', ['getwindowname', id]), run('xprop', ['-id', id, 'WM_CLASS'])]);
         return `${c.out.match(/"([^"]*)"\s*$/)?.[1] || ''} — ${t.out}`.slice(0, 200);
@@ -282,7 +283,7 @@ export function createDesktop({ kind = backend(), display = null, dir = null, ru
   };
 }
 
-const SYSTEM = (name, lang) => `You are ${name}, a little desktop pet that is now using your human's computer for them, like a careful assistant with a mouse and keyboard.
+const SYSTEM = (name, lang, hint = '') => `You are ${name}, a little desktop pet that is now using your human's computer for them, like a careful assistant with a mouse and keyboard.
 Each turn you get a screenshot of the whole screen (its size is given) and what you did so far. Answer with ONE action as JSON, nothing else:
 {"action":"click","x":0,"y":0,"button":"left|right|middle","double":false,"say":"…"}
 {"action":"move","x":0,"y":0,"say":"…"}
@@ -296,16 +297,20 @@ Each turn you get a screenshot of the whole screen (its size is given) and what 
 {"action":"ask","say":"a question when you are stuck or need them (a login, a password, a choice)"}
 Rules: x,y are pixels IN THE SCREENSHOT. Click the center of things. After a click or typing, check the next screenshot before going on.
 The small cute creature on the screen is you: never click it. Never type passwords, keys or payment details, never buy or send money, never delete files or send messages on their behalf unless the goal says so exactly: "ask" instead.
-Keep "say" to a few words in ${lang} (it shows in your bubble). Finish with "done" as soon as the goal is reached.`;
+Keep "say" to a few words in ${lang} (it shows in your bubble). Finish with "done" as soon as the goal is reached.${hint ? `\n${hint}` : ''}`;
 
 /**
  * One goal at a time. brain: needs vision (createBrain → .vision). confirm(text) → Promise<boolean>.
- * onStep({ step, action, point, say }) is called before each action (point in screen pixels, to walk there).
+ * onStep({ step, action, point, say }) is called before each action (point in screen pixels, to walk there;
+ * null when it works somewhere else: its own screen, a browser tab).
+ * run(goal, { desktop }) works on another desktop for that goal: one with start()/close() is opened and closed
+ * around it, its hint goes to the brain and its openUrl() handles "open" (mpx.mjs, ownscreen.mjs, webdesk.mjs).
  */
 export function createControl({ brain, desktop = createDesktop(), name = 'ot', lang = () => 'en', maxSteps = () => 25, confirm = async () => false, onStep = () => {}, openUrl = null, log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let job = null; // { goal, step, stop, history }
 
-  async function run(goal) {
+  async function run(goal, { desktop: d = desktop } = {}) {
+    const desktop = d;
     goal = String(goal || '').trim().slice(0, 600);
     if (!goal) return { ok: false, error: 'goal' };
     if (job) return { ok: false, error: 'busy', goal: job.goal };
@@ -316,7 +321,13 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
     const limit = Math.max(1, Math.min(CONTROL_MAX_STEPS, Number(maxSteps()) || 25));
     let left = null; // where it left the mouse: if it moved, you took over
     let result = { ok: false, error: 'steps', said: '' };
+    let opened = false;
     try {
+      if (desktop.start) {
+        const s = await desktop.start();
+        if (!s.ok) return (result = { ok: false, error: 'missing', missing: s.err || '?' });
+        opened = true;
+      }
       const screen = await desktop.size();
       if (!screen) return (result = { ok: false, error: 'screen' });
       for (; me.step < limit; me.step++) {
@@ -335,7 +346,7 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
         try {
           raw = await brain.think({
             purpose: 'control',
-            system: SYSTEM(name, lang()),
+            system: SYSTEM(name, lang(), desktop.hint),
             messages: [{ role: 'user', content: `Goal: «${goal}»\nScreenshot: ${img.w}x${img.h} px (file ${f}). Focused window: ${app || '?'}\nStep ${me.step + 1} of ${limit}. Done so far:\n${past || '(nothing yet)'}\n\nYour next action (JSON):` }],
             files: [f],
             timeoutMs: 90000,
@@ -354,7 +365,7 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
         if (a.type === 'done') return (result = { ok: true, said: a.say });
         if (a.type === 'ask') return (result = { ok: false, error: 'ask', said: a.say });
         const real = { ...a, ...toScreen(a.x != null ? a : null, scale), ...(a.to ? { to: toScreen(a.to, scale) } : {}) };
-        onStep({ step: me.step + 1, action: real, point: real.x != null ? { x: real.x, y: real.y } : null, say: a.say });
+        onStep({ step: me.step + 1, action: real, point: real.x != null && desktop.onScreen !== false ? { x: real.x, y: real.y } : null, say: a.say });
         if (a.type === 'type' && SECRET.test(a.text)) {
           me.history.push('type: refused (looks like a secret)');
           continue;
@@ -364,7 +375,7 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
         if (me.stop) return (result = { ok: false, error: 'stopped' });
         let r;
         if (a.type === 'wait') (await sleep(a.seconds * 1000)), (r = { ok: true });
-        else if (a.type === 'open') r = openUrl ? (openUrl(a.url), { ok: true }) : await desktop.act(a);
+        else if (a.type === 'open') r = desktop.openUrl ? await desktop.openUrl(a.url) : openUrl ? (openUrl(a.url), { ok: true }) : await desktop.act(a);
         else r = await desktop.act(real);
         me.history.push(`${describe(a)}${r.ok ? '' : ` → failed: ${String(r.err).slice(0, 120)}`}`);
         if (['click', 'move', 'drag', 'scroll'].includes(a.type) && r.ok) left = (await desktop.mouse()) || (real.to ?? real);
@@ -375,6 +386,7 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
       log(`control: ${e.message}`);
       return (result = { ok: false, error: 'error', said: e.message });
     } finally {
+      if (opened) await Promise.resolve(desktop.close?.()).catch(() => {});
       result.steps = me.step;
       result.log = me.history.slice(-30);
       if (job === me) job = null;

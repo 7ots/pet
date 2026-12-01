@@ -63,7 +63,7 @@ export const CONFIG_DEFAULTS = Object.freeze({
   access: { agent: true, memory: true, open: true, notify: true, sites: true, prowl: false, screen: false, control: false, processes: false, logs: false, inbox: false, vm: false, vmKinds: ['research', 'browse', 'long'], camera: false, activity: false, mail: false, calendar: false, whatsapp: false },
   senses: { arm: true, holdMs: 600, fps: 5, reflect: true },
   screen: { every: 5 },
-  control: { maxSteps: 25 },
+  control: { maxSteps: 25, target: 'mine' }, // target: mine (your mouse) · cursor (its own mouse and keyboard on your screen, MPX) · screen (a screen of its own, Xephyr)
   // conversation memory: recent turns up to `tokens` (≈chars/4), older ones compacted into a summary; 0 = off
   memory: { tokens: 20000 },
   integrations: { orquesta: { on: false }, apumail: { on: false, inbox: '' }, custom: [] },

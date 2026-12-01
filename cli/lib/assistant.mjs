@@ -53,7 +53,7 @@ const T = {
     opening: (s) => `Opening ${s}.`,
     fire: (r) => `Reminder: ${r.text}!`,
     offload: (k) => `On it: I sent it to my server (${k}). I'll tell you how it goes.`,
-    control: () => `On it: I'm taking the mouse. Move it to stop me.`,
+    control: (m) => ({ web: 'On it: in a window of my own in your Chrome.', cursor: 'On it, with my own cursor: yours stays yours.', screen: 'On it, on my own screen.' })[m] || `On it: I'm taking the mouse. Move it to stop me.`,
     offloadQueued: 'Queued: my server is offline right now, it will start when it is back.',
     offloadStep: (s) => `Still working: ${s}`,
     offloadDone: (r) => `Done: ${r}`,
@@ -75,7 +75,7 @@ const T = {
     opening: (s) => `Abriendo ${s}.`,
     fire: (r) => `¡Recordatorio: ${r.text}!`,
     offload: (k) => `Voy: se lo mandé a mi servidor (${k}). Te cuento cómo va.`,
-    control: () => `Voy: tomo el mouse. Muévelo si quieres que pare.`,
+    control: (m) => ({ web: 'Voy: en una ventana mía de tu Chrome.', cursor: 'Voy, con mi propio cursor: el tuyo sigue siendo tuyo.', screen: 'Voy, en mi propia pantalla.' })[m] || `Voy: tomo el mouse. Muévelo si quieres que pare.`,
     offloadQueued: 'En cola: mi servidor está apagado ahora, empieza cuando vuelva.',
     // what the 7ots server says about the microVM (server/platform/vm.mjs), in your language
     server: { 'Starting the microVM…': 'prendiendo la microVM…', 'The microVM is slow to start; Orquesta keeps trying…': 'la microVM tarda en arrancar; Orquesta sigue intentando…', 'The microVM is working on it…': 'la microVM está trabajando en eso…', 'The microVM did not start in time': 'la microVM no arrancó a tiempo', 'The task no longer exists in Orquesta': 'la tarea ya no existe en Orquesta' },
@@ -99,7 +99,7 @@ const T = {
     opening: (s) => `Abrindo ${s}.`,
     fire: (r) => `Lembrete: ${r.text}!`,
     offload: (k) => `Já vou: mandei para o meu servidor (${k}). Te conto como vai.`,
-    control: () => `Já vou: pego o mouse. Mexa nele se quiser que eu pare.`,
+    control: (m) => ({ web: 'Já vou: numa janela minha do seu Chrome.', cursor: 'Já vou, com meu próprio cursor: o seu continua seu.', screen: 'Já vou, na minha própria tela.' })[m] || `Já vou: pego o mouse. Mexa nele se quiser que eu pare.`,
     offloadQueued: 'Na fila: meu servidor está desligado agora, começa quando voltar.',
     server: { 'Starting the microVM…': 'ligando a microVM…', 'The microVM is slow to start; Orquesta keeps trying…': 'a microVM está demorando para iniciar; a Orquesta continua tentando…', 'The microVM is working on it…': 'a microVM está trabalhando nisso…', 'The microVM did not start in time': 'a microVM não iniciou a tempo', 'The task no longer exists in Orquesta': 'a tarefa não existe mais na Orquesta' },
     offloadStep: (s) => `Ainda trabalhando: ${s}`,
@@ -248,7 +248,7 @@ function aiPrompt(text, { lang, notes, reminders, watchers = [], procs = '', mor
     `{"type":"watch_price","coin":"bitcoin|ethereum|solana|… (CoinGecko id) or ticker","op":">=|<=","value":N,"vs":"usd|clp|eur|…","text":"what to tell them"} (crypto price alert; checked every minute)`,
     `{"type":"watch_process","match":"part of the command line, e.g. 'npm run build'","until":"exit|start","text":"what to tell them"} (tell them when a program on their computer finishes or starts)`,
     work,
-    control ? `{"type":"control","goal":"the full task, self-contained"} (use their computer yourself: you see the screen and move the mouse, click and type, e.g. open a terminal and run something, open an app, fill a form; only when they ask you to do it on their computer)` : '',
+    control ? `{"type":"control","goal":"the full task, self-contained"} (use their computer yourself: you see the screen and move the mouse, click and type, e.g. open a terminal and run something, open an app, fill a form; only when they ask you to do it on their computer)${control === 'web' ? `; for a task that is only on websites (their email, a web app, a form, a search), add "where":"web": you work in a window of your own in their Chrome, logged in to their accounts, and their mouse stays theirs` : ''}` : '',
     vmKinds.length ? `{"type":"offload","kind":"${vmKinds.join('|')}","text":"the full request, self-contained (dates, places, budget…)"} (hand long work to your worker: research = think it through, browse = read the URLs in text, long = multi-step work${vmKinds.includes('code') ? ', code = programming task' : ''}${vmKinds.includes('shell') ? ', shell = one bash command' : ''}${vmKinds.includes('desktop') ? ', desktop = do it with a mouse and keyboard on a desktop and browser of its own on the server (not this computer)' : ''}; you will report back when it is done)` : '',
     more,
     `Use the watch actions for "alert me / let me know if/when …" about a price or a program. Never say you cannot do something these actions can do.`,
@@ -279,7 +279,7 @@ function parseAi(raw, now, extra = null, vmKinds = [], control = false) {
     else if (['cancel', 'list'].includes(a?.type)) actions.push({ type: a.type });
     else if (a?.type === 'watch_price' && a.coin && Number.isFinite(Number(a.value))) actions.push({ type: 'watch_price', coin: String(a.coin), op: ['<=', '<'].includes(a.op) ? '<=' : '>=', value: Number(a.value), vs: String(a.vs || 'usd').toLowerCase().slice(0, 6), text: String(a.text || '').slice(0, 200) });
     else if (a?.type === 'watch_process' && a.match) actions.push({ type: 'watch_process', match: String(a.match).slice(0, 120), until: a.until === 'start' ? 'start' : 'exit', text: String(a.text || '').slice(0, 200) });
-    else if (a?.type === 'control' && control && a.goal) actions.push({ type: 'control', goal: String(a.goal).slice(0, 600) });
+    else if (a?.type === 'control' && control && a.goal) actions.push({ type: 'control', goal: String(a.goal).slice(0, 600), ...(a.where === 'web' && control === 'web' ? { where: 'web' } : {}) });
     else if (a?.type === 'offload' && vmKinds.includes(a.kind) && a.text) actions.push({ type: 'offload', kind: a.kind, text: String(a.text).slice(0, 8000) });
     else {
       const x = extra?.parse(a);
@@ -317,6 +317,8 @@ export function createAssistant({ brain, system, lang, name, onFire, watchers = 
   const may = (k) => access()[k] !== false;
   // the owner's own AI CLI (brain.work) does research/browse/long here; code/shell/desktop stay on the server
   const local = () => typeof brain.work === 'function';
+  /** control in the prompt: false · true · 'web' (the Chrome extension is connected too) */
+  const ctl = () => (control?.on() ? (control.web?.() ? 'web' : true) : false);
   const vmKinds = () => {
     const kinds = (access().vmKinds || []).filter(Boolean);
     if (access().vm !== true) return [];
@@ -506,8 +508,8 @@ export function createAssistant({ brain, system, lang, name, onFire, watchers = 
       } else if (a.type === 'control') {
         // control: { on(), start(goal) } (pet-server → control.mjs); it reports back by itself when done
         if (!control?.on()) continue;
-        control.start(a.goal, L === T.es ? 'es' : L === T.pt ? 'pt' : 'en');
-        out.push(L.control());
+        control.start(a.goal, L === T.es ? 'es' : L === T.pt ? 'pt' : 'en', a.where || null);
+        out.push(L.control(a.where === 'web' ? 'web' : control.target?.()));
       } else if (a.type === 'list') out.push(reminders.length ? L.list(reminders) : L.none, ...(watchers?.list || []).map((w) => L.watch(w)));
       else if (a.type === 'know') out.push(L.know(may('memory') ? notes.slice(-12) : []));
       else if (a.type === 'ask_when') out.push(L.when);
@@ -531,8 +533,8 @@ export function createAssistant({ brain, system, lang, name, onFire, watchers = 
         // Prowl.world guides for the sites in play (access.sites; untrusted reference), fetched alongside the processes
         const [running, siteRef] = await Promise.all([may('processes') ? procs().catch(() => '') : '', sites ? sites.prompt(text).catch(() => '') : '']);
         const more = [extra?.prompt() || '', context() || '', siteRef].filter(Boolean).join('\n');
-        const raw = await brain.think({ purpose: 'assistant', system: system(detected), messages: [{ role: 'user', content: aiPrompt(text, { lang: detected, notes: may('memory') ? notes.slice(-30) : [], reminders, watchers: watchers?.list || [], procs: running, more, conv: convBlock(), vmKinds: vmKinds(), work: workLine(), control: Boolean(control?.on()), now }) }], timeoutMs: 45000, raw: true });
-        ai = parseAi(raw, now, extra, vmKinds(), Boolean(control?.on()));
+        const raw = await brain.think({ purpose: 'assistant', system: system(detected), messages: [{ role: 'user', content: aiPrompt(text, { lang: detected, notes: may('memory') ? notes.slice(-30) : [], reminders, watchers: watchers?.list || [], procs: running, more, conv: convBlock(), vmKinds: vmKinds(), work: workLine(), control: ctl(), now }) }], timeoutMs: 45000, raw: true });
+        ai = parseAi(raw, now, extra, vmKinds(), ctl());
       } catch (e) {
         log(`assistant: ${e.message}`);
       }
