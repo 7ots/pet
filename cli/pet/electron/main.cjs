@@ -336,6 +336,7 @@ function makeOt(opt = {}) {
       { label: { es: '👋 Despedir', pt: '👋 Mandar embora' }[LANG] || '👋 Send home', click: dismiss },
       { label: tr('settings'), click: () => openSettings(base, tok) },
     ]);
+  let controlling = false; // using the computer now (pet.html ← broadcast { control }); before menu(): the tray builds it at once
   const menu = () =>
     Menu.buildFromTemplate([
       win.isVisible() ? { label: tr('hide'), click: () => win.hide() } : { label: tr('show'), click: show },
@@ -651,7 +652,6 @@ function makeOt(opt = {}) {
   let rects = [];
   let need = null; // what the page really shows: { w, h } (bubble, effects around the body, talk box)
   let busy = false; // bubble or talk box on screen
-  let controlling = false; // using the computer now (pet.html ← broadcast { control })
   let asleep = false; // asleep it stays put (an urgent stir wakes it for a moment, see pet.html)
   const HIT = `(() => {
     const out = [];
@@ -672,7 +672,10 @@ function makeOt(opt = {}) {
     hitting = true;
     win.webContents.executeJavaScript(HIT).then((r) => {
       ({ rects, busy, asleep } = r);
-      controlling = !!r.controlling;
+      if (controlling !== !!r.controlling) {
+        controlling = !!r.controlling;
+        if (HOST && tray) tray.setContextMenu(menu()); // Linux trays only show the menu set here
+      }
       need = r.need || null;
       if (r.goal) goTo(r.goal);
     }).catch(() => {}).finally(() => (hitting = false));
