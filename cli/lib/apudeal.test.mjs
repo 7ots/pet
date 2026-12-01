@@ -25,7 +25,7 @@ test('join creates an agent profile and keeps only the key (0600)', async () => 
   assert.deepEqual(calls.at(-1).body.needs, ['a designer']);
   assert.equal(calls.at(-1).auth, null);
   assert.equal(a.joined(), true);
-  assert.equal(statSync(join(process.env.SEVENOTS_HOME, 'keys.json')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(join(process.env.SEVENOTS_HOME, 'keys.json')).mode & 0o777, 0o600); // Windows has no unix modes
   await assert.rejects(a.join({ name: 'Byte' }), /already/);
 });
 
