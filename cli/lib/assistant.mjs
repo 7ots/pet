@@ -230,7 +230,7 @@ export function parseLocal(text, now = Date.now()) {
 
 // ── AI understanding ──
 
-function aiPrompt(text, { lang, notes, reminders, watchers = [], procs = '', more = '', conv = '', vmKinds = [], work = '', control = false, now }) {
+function aiPrompt(text, { lang, notes, reminders, watchers = [], procs = '', more = '', conv = '', vmKinds = [], work = '', control = false, screen = false, now }) {
   return [
     // the conversation goes first, right above the new message: a short «ok», «prueba», «dale» answers your last line
     conv,
@@ -248,6 +248,9 @@ function aiPrompt(text, { lang, notes, reminders, watchers = [], procs = '', mor
     `{"type":"watch_price","coin":"bitcoin|ethereum|solana|… (CoinGecko id) or ticker","op":">=|<=","value":N,"vs":"usd|clp|eur|…","text":"what to tell them"} (crypto price alert; checked every minute)`,
     `{"type":"watch_process","match":"part of the command line, e.g. 'npm run build'","until":"exit|start","text":"what to tell them"} (tell them when a program on their computer finishes or starts)`,
     work,
+    control
+      ? `You CAN see their screen and use their computer with the mouse and keyboard (the control action below): never say you can't see the screen or can't click, type or open things on their computer.`
+      : `You have the skill of seeing their screen and using their computer with the mouse and keyboard, but your human has it switched off. If they ask whether you can, or ask you to do something on their computer, say yes, that you can, and that they turn it on in Settings → Permissions → «Use your computer»${screen ? '' : ' (and «See your screen» if they want you to keep an eye on what they do)'}; never say you are unable to.`,
     control ? `{"type":"control","goal":"the full task, self-contained"} (use their computer yourself: you see the screen and move the mouse, click and type, e.g. open a terminal and run something, open an app, fill a form; only when they ask you to do it on their computer)${control === 'web' ? `; for a task that is only on websites (their email, a web app, a form, a search), add "where":"web": you work in a window of your own in their Chrome, logged in to their accounts, and their mouse stays theirs` : ''}` : '',
     vmKinds.length ? `{"type":"offload","kind":"${vmKinds.join('|')}","text":"the full request, self-contained (dates, places, budget…)"} (hand long work to your worker: research = think it through, browse = read the URLs in text, long = multi-step work${vmKinds.includes('code') ? ', code = programming task' : ''}${vmKinds.includes('shell') ? ', shell = one bash command' : ''}${vmKinds.includes('desktop') ? ', desktop = do it with a mouse and keyboard on a desktop and browser of its own on the server (not this computer)' : ''}; you will report back when it is done)` : '',
     more,
@@ -533,7 +536,7 @@ export function createAssistant({ brain, system, lang, name, onFire, watchers = 
         // Prowl.world guides for the sites in play (access.sites; untrusted reference), fetched alongside the processes
         const [running, siteRef] = await Promise.all([may('processes') ? procs().catch(() => '') : '', sites ? sites.prompt(text).catch(() => '') : '']);
         const more = [extra?.prompt() || '', context() || '', siteRef].filter(Boolean).join('\n');
-        const raw = await brain.think({ purpose: 'assistant', system: system(detected), messages: [{ role: 'user', content: aiPrompt(text, { lang: detected, notes: may('memory') ? notes.slice(-30) : [], reminders, watchers: watchers?.list || [], procs: running, more, conv: convBlock(), vmKinds: vmKinds(), work: workLine(), control: ctl(), now }) }], timeoutMs: 45000, raw: true });
+        const raw = await brain.think({ purpose: 'assistant', system: system(detected), messages: [{ role: 'user', content: aiPrompt(text, { lang: detected, notes: may('memory') ? notes.slice(-30) : [], reminders, watchers: watchers?.list || [], procs: running, more, conv: convBlock(), vmKinds: vmKinds(), work: workLine(), control: ctl(), screen: access().screen === true, now }) }], timeoutMs: 45000, raw: true });
         ai = parseAi(raw, now, extra, vmKinds(), ctl());
       } catch (e) {
         log(`assistant: ${e.message}`);

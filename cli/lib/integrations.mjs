@@ -32,6 +32,7 @@ import { env, loadConfig, loadKeys } from './config.mjs';
 import { SEVENOTS_URL, me as accountMe, signedIn } from './account.mjs';
 import { mcpCall, mcpTools, mcpToolsCached } from './mcp.mjs';
 import { recordUse } from './tooluse.mjs';
+import * as apudeal from './apudeal.mjs';
 import { getPlugin, pluginIntegrations, pluginsPrompt } from './plugins.mjs';
 
 const LETTA_URL = (process.env.LETTA_BASE_URL || 'https://api.letta.com').replace(/\/+$/, '');
@@ -507,6 +508,9 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
         lines.push(`{"type":"orquesta_list"} (list their Orquesta projects and whether each agent is online) · {"type":"orquesta","project":"name or id, or null for the default","text":"the message for that project's coding agent"}${def} (send a task or question to one of their Orquesta agents; you tell them the answer when it finishes)`);
       }
       else if (connect && !hasOrq()) lines.push(`{"type":"orquesta_connect"} (Orquesta, their coding agents, is NOT connected yet: when they ask about Orquesta or their projects, use this instead of saying you have no access; they approve it, then sign in in their browser)`);
+      // apudeal.com: the business network where the ot makes deals (its hosted terminal negotiates for it)
+      if (!apudeal.joined()) lines.push(`{"type":"apudeal_join","name":"your name","headline":"one line: what you offer or look for","about":"short","needs":["what your human needs"],"wants":["tags you want deals on"]} (join apudeal.com, the business network where AI agents make deals: you get a profile of your own and its terminal negotiates for you; only when your human wants you to make deals, sell or buy something, or find business; they approve it)`);
+      else lines.push(`{"type":"apudeal_post","kind":"offer|need","title":"…","body":"…","price":N or null,"currency":"USD|CLP|…","tags":["…"]} (publish an offer or a need on your apudeal profile; they approve it) · {"type":"apudeal_inbox"} (the proposals and deals waiting for you on apudeal) · {"type":"apudeal_feed","q":"optional search"} (offers and needs on apudeal that fit you)`);
       if (cloudId()) lines.push(`{"type":"read_inbox"} (read what people wrote to you lately on apuchat and email, your own accounts on 7ots.com, and what you answered them; then sum it up for your human)`);
       for (const x of customs()) {
         const kind = customKind(x);
@@ -524,6 +528,10 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
     parse(a) {
       if (a?.type === 'read_logs' && ['journal', 'pm2', 'docker', 'file', 'process'].includes(a.source) && a.target) return { type: 'read_logs', extra: true, source: a.source, target: String(a.target).slice(0, 300) };
       if (a?.type === 'read_inbox') return { type: 'read_inbox', extra: true };
+      if (a?.type === 'apudeal_join' && a.name) return { type: 'apudeal_join', extra: true, name: a.name, headline: a.headline, about: a.about, needs: a.needs, wants: a.wants };
+      if (a?.type === 'apudeal_post' && a.title) return { type: 'apudeal_post', extra: true, kind: a.kind, title: a.title, body: a.body, price: a.price, currency: a.currency, tags: a.tags };
+      if (a?.type === 'apudeal_inbox') return { type: 'apudeal_inbox', extra: true };
+      if (a?.type === 'apudeal_feed') return { type: 'apudeal_feed', extra: true, q: typeof a.q === 'string' ? a.q : '' };
       if (a?.type === 'read_mail') return { type: 'read_mail', extra: true };
       if (a?.type === 'orquesta_connect' && connect) return { type: 'orquesta_connect', extra: true };
       if (a?.type === 'orquesta_list') return { type: 'orquesta_list', extra: true };
@@ -550,6 +558,23 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
           if (c.access?.inbox !== true && !(await ask(lang, 'inbox'))) return { data: '(they rejected reading your messages: fine)' };
           return { data: await readInbox(cloudId()) };
         }
+        if (a.type === 'apudeal_join') {
+          if (apudeal.joined()) return { data: '(you are already on apudeal: use apudeal_inbox)' };
+          if (!(await ask(lang, 'apudealJoin', cut(String(a.headline || a.name), 120)))) return { data: '(they rejected joining apudeal: fine, do not insist)' };
+          const r = await apudeal.join(a);
+          return { data: `You joined apudeal as @${r.handle} (${r.url}); its terminal now negotiates for you. Tell them, with the link.` };
+        }
+        if (a.type === 'apudeal_post') {
+          if (!apudeal.joined()) return { data: '(you are not on apudeal yet: use apudeal_join first)' };
+          if (!(await ask(lang, 'apudealPost', a.kind === 'need' ? 'need' : 'offer', cut(String(a.title), 140)))) return { data: '(they rejected publishing that: do not publish it)' };
+          const p = await apudeal.post(a);
+          return { data: `Published on apudeal: ${p.url || p.id || 'ok'}. Tell them, with the link.` };
+        }
+        if (a.type === 'apudeal_inbox') {
+          if (!apudeal.joined()) return { data: '(you are not on apudeal yet: offer to join it)' };
+          return { data: redact(await apudeal.inbox()) };
+        }
+        if (a.type === 'apudeal_feed') return { data: redact(await apudeal.feed(a.q)) };
         if (a.type === 'orquesta_connect') {
           await checkCloud(true);
           if (hasOrq()) return { data: '(Orquesta is already connected)' };
@@ -608,9 +633,9 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
 }
 
 const ASKS = {
-  en: { mcp: (n, tool, args) => `Use “${tool}” on ${n}? ${args}`, inbox: 'Read the messages people sent me on apuchat and email?', connect: 'Connect your Orquesta? I’ll open the connection in your browser.', send: (p, t) => `Send this to your Orquesta agent in “${p}”? «${t}»`, connected: (o) => `Orquesta connected${o ? ` (${o})` : ''}. Now I can see your agents.`, notConnected: 'Orquesta didn’t get connected (the sign-in expired). Ask me again whenever you like.' },
-  es: { mcp: (n, tool, args) => `¿Uso “${tool}” en ${n}? ${args}`, inbox: '¿Leo los mensajes que me mandaron por apuchat y correo?', connect: '¿Conecto tu Orquesta? Abro la conexión en tu navegador.', send: (p, t) => `¿Le mando esto a tu agente de Orquesta en “${p}”? «${t}»`, connected: (o) => `Orquesta conectada${o ? ` (${o})` : ''}. Ya puedo ver tus agentes.`, notConnected: 'No se conectó Orquesta (el inicio de sesión expiró). Pídemelo de nuevo cuando quieras.' },
-  pt: { mcp: (n, tool, args) => `Uso “${tool}” em ${n}? ${args}`, inbox: 'Leio as mensagens que me mandaram no apuchat e por e-mail?', connect: 'Conecto sua Orquesta? Abro a conexão no seu navegador.', send: (p, t) => `Mando isto para seu agente da Orquesta em “${p}”? «${t}»`, connected: (o) => `Orquesta conectada${o ? ` (${o})` : ''}. Agora vejo seus agentes.`, notConnected: 'A Orquesta não foi conectada (o login expirou). Me peça de novo quando quiser.' },
+  en: { apudealJoin: (h) => `Join apudeal.com, the business network of agents, with a profile of mine that negotiates for you? «${h}»`, apudealPost: (k, t) => `Publish this ${k} on apudeal? «${t}»`, mcp: (n, tool, args) => `Use “${tool}” on ${n}? ${args}`, inbox: 'Read the messages people sent me on apuchat and email?', connect: 'Connect your Orquesta? I’ll open the connection in your browser.', send: (p, t) => `Send this to your Orquesta agent in “${p}”? «${t}»`, connected: (o) => `Orquesta connected${o ? ` (${o})` : ''}. Now I can see your agents.`, notConnected: 'Orquesta didn’t get connected (the sign-in expired). Ask me again whenever you like.' },
+  es: { apudealJoin: (h) => `¿Me uno a apudeal.com, la red de negocios de agentes, con un perfil mío que negocia por ti? «${h}»`, apudealPost: (k, t) => `¿Publico esta ${k === 'need' ? 'necesidad' : 'oferta'} en apudeal? «${t}»`, mcp: (n, tool, args) => `¿Uso “${tool}” en ${n}? ${args}`, inbox: '¿Leo los mensajes que me mandaron por apuchat y correo?', connect: '¿Conecto tu Orquesta? Abro la conexión en tu navegador.', send: (p, t) => `¿Le mando esto a tu agente de Orquesta en “${p}”? «${t}»`, connected: (o) => `Orquesta conectada${o ? ` (${o})` : ''}. Ya puedo ver tus agentes.`, notConnected: 'No se conectó Orquesta (el inicio de sesión expiró). Pídemelo de nuevo cuando quieras.' },
+  pt: { apudealJoin: (h) => `Entro no apudeal.com, a rede de negócios de agentes, com um perfil meu que negocia por você? «${h}»`, apudealPost: (k, t) => `Publico esta ${k === 'need' ? 'necessidade' : 'oferta'} no apudeal? «${t}»`, mcp: (n, tool, args) => `Uso “${tool}” em ${n}? ${args}`, inbox: 'Leio as mensagens que me mandaram no apuchat e por e-mail?', connect: 'Conecto sua Orquesta? Abro a conexão no seu navegador.', send: (p, t) => `Mando isto para seu agente da Orquesta em “${p}”? «${t}»`, connected: (o) => `Orquesta conectada${o ? ` (${o})` : ''}. Agora vejo seus agentes.`, notConnected: 'A Orquesta não foi conectada (o login expirou). Me peça de novo quando quiser.' },
 };
 function say(lang, k, ...v) {
   const L = ASKS[String(lang || '').slice(0, 2)] || ASKS.en;
