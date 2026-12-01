@@ -224,11 +224,15 @@ export function createBrain(brain = { kind: 'lines' }, home = {}) {
     const llm = createLLM(llmEnv);
     return {
       kind: brain.kind,
-      async think({ system, messages, raw = false, onUsage }) {
+      // files: images (the screen) go inline with the last user message; Batuta routes to models that may not see
+      vision: brain.kind === 'api',
+      async think({ system, messages, raw = false, files = null, onUsage }) {
         if (brain.kind === 'batuta' && !keys.ORQUESTA_TOKEN) throw Object.assign(new Error('batuta: no Orquesta token'), { code: 'batuta_no_token' });
         let r;
         try {
-          r = await llm.step({ system, messages, tools: [] });
+          const images = (files || []).filter((f) => /\.(jpe?g|png)$/i.test(f) && existsSync(f)).map((f) => ({ mediaType: /\.png$/i.test(f) ? 'image/png' : 'image/jpeg', data: readFileSync(f).toString('base64') }));
+          const msgs = images.length ? messages.map((m, i) => (i === messages.length - 1 && m.role === 'user' ? { ...m, images } : m)) : messages;
+          r = await llm.step({ system, messages: msgs, tools: [] });
         } catch (e) {
           throw brain.kind === 'batuta' ? batutaError(e, keys.ORQUESTA_TOKEN) : e;
         }

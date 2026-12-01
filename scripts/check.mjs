@@ -36,4 +36,16 @@ for (const f of files) {
 }
 console.log(`${files.length - bad}/${files.length} archivos OK`);
 rmSync(tmp, { recursive: true, force: true });
-process.exit(bad ? 1 : 0);
+if (bad) process.exit(1);
+
+// Unit tests (node:test).
+const testFiles = ['cli/lib/assistant.test.mjs', 'cli/lib/control.test.mjs'];
+let testBad = 0;
+for (const f of testFiles) {
+  try {
+    execFileSync(process.execPath, ['--test', f], { stdio: 'inherit' });
+  } catch {
+    testBad++;
+  }
+}
+process.exit(testBad ? 1 : 0);

@@ -121,6 +121,8 @@ const errorIntake = createErrorIntake({ send, clientIp, originOf });
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // wiki.7ots.com (si el DNS/proxy apunta acá): la raíz sirve el Archivo OT.
+  if (/^wiki\./i.test(req.headers.host || '') && url.pathname === '/') url.pathname = '/site/wiki/';
   const t = reqT(req);
   if (REVISION?.commit) res.setHeader('X-7ots-Revision', REVISION.commit);
   try {

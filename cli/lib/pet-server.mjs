@@ -16,6 +16,8 @@
  *   GET  /memory?token=…               everything it keeps about you: notes, what it saw, what it said, its state
  *   GET  /account                      7ots.com account: signed in?, its ots · POST /account/login|use|logout
  *   POST /screen/look                  look at the screen now (access.screen) · POST /seen/forget
+ *   POST /control                      { goal } → it uses the mouse and keyboard until done (access.control, control.mjs)
+ *   POST /control/stop                 ends it at the next step · GET /control → { on, running: { goal, step, last } | null }
  *   POST /reminders/cancel             { id }
  *   GET  /processes                    what the pet is running (reminders, watchers, screen) + the computer's (access.processes)
  *   POST /watchers/cancel              { id | 'all' }
@@ -68,6 +70,7 @@ import { sttProvider, transcribe, warmStt } from './stt.mjs';
 import { createWake } from './wake.mjs';
 import { localVoices, synthesizeLocal, warmLocal } from './tts-local.mjs';
 import { createScreenWatcher } from './screen.mjs';
+import { createControl } from './control.mjs';
 import { createSiteContext } from './prowl.mjs';
 import { createSenses } from './senses/index.mjs';
 import { ensureVendor, vendorFile, vendorStatus } from './senses/vendor.mjs';
@@ -430,10 +433,49 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
     },
   });
 
+  // Uses the computer for you (access.control): screenshot → one action → again; it walks to where it clicks.
+  const CONTROL_SAY = {
+    en: { done: 'Done.', stopped: 'Stopped.', taken: 'You moved the mouse: I stopped.', rejected: 'OK, I won’t.', steps: 'I ran out of steps, I stopped here.', no_vision: 'My brain can’t see images: pick one that can (Claude CLI or an API) in settings.', wayland: 'On Wayland I can’t move the mouse: log in with an X11 session (Xorg).', missing: 'I need {m} installed to use the mouse.', busy: 'I’m already doing something on your computer.', screen: 'I can’t see your screen.', screenshot: 'I can’t take a screenshot.', error: 'Something broke while I was at it.' },
+    es: { done: 'Listo.', stopped: 'Paré.', taken: 'Moviste el mouse: paré.', rejected: 'Ok, no lo hago.', steps: 'Se me acabaron los pasos, paré aquí.', no_vision: 'Mi cerebro no ve imágenes: elige uno que sí (Claude CLI o una API) en ajustes.', wayland: 'En Wayland no puedo mover el mouse: entra con una sesión X11 (Xorg).', missing: 'Necesito {m} instalado para usar el mouse.', busy: 'Ya estoy haciendo algo en tu computador.', screen: 'No logro ver tu pantalla.', screenshot: 'No puedo sacar una captura.', error: 'Algo se rompió mientras lo hacía.' },
+    pt: { done: 'Pronto.', stopped: 'Parei.', taken: 'Você mexeu o mouse: parei.', rejected: 'Ok, não faço.', steps: 'Acabaram meus passos, parei aqui.', no_vision: 'Meu cérebro não vê imagens: escolha um que veja (Claude CLI ou uma API) nas configurações.', wayland: 'No Wayland não consigo mover o mouse: entre numa sessão X11 (Xorg).', missing: 'Preciso do {m} instalado para usar o mouse.', busy: 'Já estou fazendo algo no seu computador.', screen: 'Não consigo ver sua tela.', screenshot: 'Não consigo tirar uma captura.', error: 'Algo quebrou enquanto eu fazia.' },
+  };
+  let controlLang = lang;
+  const control = createControl({
+    brain,
+    name: identity.name,
+    lang: () => ({ es: 'Spanish', pt: 'Portuguese' })[controlLang] || 'English',
+    maxSteps: () => config.control?.maxSteps,
+    confirm,
+    openUrl,
+    log,
+    onStep: ({ step, point, say }) => {
+      lastSpoke = Date.now();
+      broadcast({ control: { step }, ...(say ? { say } : {}), ...(point ? { point } : {}), gesture: 'point' });
+    },
+  });
+  /** Starts a goal in the background; it says how it went. → the immediate answer of control.run's checks. */
+  function startControl(goal, said = lang) {
+    if (config.access.control !== true) return Promise.resolve({ ok: false, error: 'off' });
+    controlLang = said;
+    const L = CONTROL_SAY[said] || CONTROL_SAY.en;
+    track({ type: 'tool', text: `control: ${String(goal).slice(0, 80)}` });
+    broadcast({ control: { goal, step: 0 }, thinking: true });
+    const p = control.run(goal).then((r) => {
+      const text = r.said || (L[r.ok ? 'done' : r.error] || L.error).replace('{m}', r.missing || '');
+      lastSpoke = Date.now();
+      pet.lastTalk = lastSpoke;
+      broadcast({ control: null, thinking: false, say: text, gesture: r.ok ? 'nod' : 'think', point: 'user' });
+      if (config.access.notify !== false && !r.ok && r.error !== 'stopped') notify(`${identity.name} · 7ots`, text);
+      return r;
+    });
+    return p;
+  }
+
   let extras; // captured for refresh after Orquesta connects
   // The assistant: reminders that speak, notify and open the tab; notes it learns.
   const assistant = createAssistant({
     brain,
+    control: { on: () => config.access.control === true, start: (goal, said) => startControl(goal, said) },
     access: () => config.access,
     memoryTokens: () => config.memory.tokens,
     lang,
@@ -886,6 +928,7 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
         return json(off ? 200 : 502, { connected: !off, error: off ? undefined : e.message });
       }
     }
+    if (req.method === 'GET' && p === '/control') return json(200, { on: config.access.control === true, running: control.status });
     if (req.method !== 'POST') return json(405, { error: 'method' });
     if (p === '/stt') {
       const chunks = [];
@@ -1037,6 +1080,15 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
       } catch (e) {
         return json(200, { ok: false, error: e.message, ...(e.code ? { code: e.code } : {}), ms: Date.now() - t0 });
       }
+    }
+    if (p === '/control/stop') return json(200, { ok: control.stop() });
+    if (p === '/control') {
+      const goal = String(data.goal || '').trim().slice(0, 600);
+      if (!goal) return json(400, { error: 'goal' });
+      if (config.access.control !== true) return json(403, { error: 'off' });
+      if (control.status) return json(409, { error: 'busy', running: control.status });
+      const r = data.wait ? await startControl(goal, data.lang || lang) : (startControl(goal, data.lang || lang), { ok: true, started: true });
+      return json(200, r);
     }
     if (p === '/screen/look') return json(200, { seen: config.access.screen ? await watcher.look({ force: true }) : null, enabled: config.access.screen });
     if (p === '/seen/forget') return watcher.forget(), json(200, { ok: true });
@@ -1358,7 +1410,7 @@ ${keys.map((k) => FIELDS[k]).join('\n')}`;
       name: identity.name,
       lang,
       visitor: !!process.env.SEVENOTS_COMPANION, // a visiting ot: the host's settings rule shared things (scenes)
-      config: { brain: config.brain, pet: { ...config.pet, scenes: sceneConf() }, access: config.access, voice: config.voice, screen: config.screen, memory: config.memory, senses: config.senses },
+      config: { brain: config.brain, pet: { ...config.pet, scenes: sceneConf() }, access: config.access, voice: config.voice, screen: config.screen, control: config.control, memory: config.memory, senses: config.senses },
       brain: brainLabel(config.brain),
       clis: detectClis(),
       stt: sttProvider(keys),
@@ -1459,6 +1511,7 @@ ${keys.map((k) => FIELDS[k]).join('\n')}`;
       if (n.fps !== undefined) next.senses.fps = Math.max(1, Math.min(15, Math.round(Number(n.fps)) || 5));
     }
     if (d.screen?.every !== undefined) next.screen.every = Math.max(1, Math.min(60, Math.round(Number(d.screen.every)) || 5));
+    if (d.control?.maxSteps !== undefined) next.control = { ...next.control, maxSteps: Math.max(1, Math.min(60, Math.round(Number(d.control.maxSteps)) || 25)) };
     let reload = false;
     if (d.voice) {
       const vk = d.voice.kind ?? next.voice.kind;

@@ -801,6 +801,7 @@
       if (guest) return; // the host's events are the host's
       if (m.plugin && desktop) console.debug('\u00a77plugin' + JSON.stringify(m.plugin)); // the shell opens its panel beside the ot
       if (m.stir || (m.say && asleep && Date.now() < stirUntil)) stir(); // awake until it has said it
+      if (m.reminder && desktop) console.debug('§7show'); // pop back up so the user sees the reminder
       if (m.state) render(m.state);
       if (m.ask) ask4(m.ask); // before thinking: an approved ask hands the bubble back to the dots
       if ('thinking' in m) setThinking(!!m.thinking);
@@ -818,6 +819,7 @@
       if (m.aura) aura(m.aura);
       if (m.entrance) entrance(m.entrance);
       if (m.point && desktop) window.__goal = m.point; // the desktop shell walks it over there
+      if ('control' in m) window.__controlling = !!m.control; // using the computer: the shell offers Stop (menu, Ctrl+Alt+Esc)
     };
   }
   // ── senses (camera on, a gesture seen, what it did): a small chip on the stage, never a spoken line ──

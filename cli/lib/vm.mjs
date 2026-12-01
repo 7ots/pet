@@ -11,13 +11,15 @@
  *     browse    fetches up to 3 public URLs from the request, then summarises
  *     code      `claude -p` in ~/.7ots/vm-work/<job>, only if claude is installed
  *     shell     bash -c with timeout, never as root
+ *     desktop   uses a desktop of its own (Xvfb + xterm + a browser) with the mouse and keyboard (control.mjs):
+ *               the screenshots go to /api/vm/llm inline; never your desktop, never as root
  *   The worker only makes outbound HTTPS requests: no ports, no SSH keys shared with 7ots.
  *
  * Desktop side (the pet, 7d_ token): vmStatus, submitJob, followJob, cancelJob.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { homedir, hostname, platform, release } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +27,7 @@ import { env, saveKey } from './config.mjs';
 import { t } from './i18n.mjs';
 import { HOME, PKG_ROOT, ensureHome, homeFile, readJson, writeJson } from './paths.mjs';
 
-export const VM_KINDS = ['research', 'browse', 'long', 'code', 'shell'];
+export const VM_KINDS = ['research', 'browse', 'long', 'code', 'shell', 'desktop'];
 export const FINAL = ['completed', 'failed', 'cancelled'];
 
 const OUT_MAX = 60000;
@@ -162,7 +164,7 @@ export async function runWorker({ log = (s) => console.log(s) } = {}) {
       process.exit(3);
     }
   };
-  const tools = () => ({ claude: has('claude'), bash: has('bash') && process.getuid?.() !== 0 });
+  const tools = () => ({ claude: has('claude'), bash: has('bash') && process.getuid?.() !== 0, desktop: ['Xvfb', 'xdotool', 'import'].every(has) && process.getuid?.() !== 0 });
   const toolList = (x) => Object.keys(x).filter((k) => x[k]);
   const beat = () => api('/heartbeat', { method: 'POST', body: { version: version(), info: { host: hostname().slice(0, 60), os: `${platform()} ${release()}`.slice(0, 60), tools: toolList(tools()) } } }).catch(revoked);
 
@@ -271,6 +273,63 @@ const KINDS = {
     mkdirSync(cwd, { recursive: true });
     const r = await run('bash', ['-c', job.input], { cwd, signal, timeout: 5 * 60 * 1000 });
     return `exit ${r.code}\n${r.out}`;
+  },
+  // A desktop of its own: Xvfb on a free display, an xterm and (if there is one) a browser; the ot drives it
+  // with control.mjs, one screenshot per step through /api/vm/llm. Nothing is confirmed by a human here, so
+  // destructive-looking text is refused instead of asked.
+  async desktop({ job, llm, progress, signal, tools }) {
+    if (!tools.desktop) return null;
+    const { createControl, createDesktop } = await import('./control.mjs');
+    const cwd = homeFile(join('vm-work', job.id));
+    mkdirSync(cwd, { recursive: true, mode: 0o700 });
+    const n = 90 + Math.floor(Math.random() * 400);
+    const display = `:${n}`;
+    const kids = [];
+    const start = (cmd, args) => {
+      const p = spawn(cmd, args, { cwd, env: { ...childEnv(), DISPLAY: display, HOME: cwd }, stdio: 'ignore', detached: false });
+      p.on('error', () => {});
+      kids.push(p);
+      return p;
+    };
+    try {
+      start('Xvfb', [display, '-screen', '0', '1280x800x24', '-nolisten', 'tcp']);
+      await sleep(800);
+      if (has('xterm')) start('xterm', ['-geometry', '110x30+40+40']);
+      const browser = ['firefox', 'chromium', 'chromium-browser', 'google-chrome'].find(has);
+      const openUrl = (url) => browser && start(browser, browser === 'firefox' ? ['--new-window', url] : ['--no-first-run', '--no-default-browser-check', '--user-data-dir=' + join(cwd, 'browser'), url]);
+      await sleep(700);
+      const brain = {
+        kind: 'api',
+        vision: true,
+        think: async ({ system, messages, files }) => {
+          const images = (files || []).map((f) => ({ mediaType: 'image/jpeg', data: readFileSync(f).toString('base64') }));
+          return llm(system, messages.map((m, i) => (i === messages.length - 1 ? { ...m, images } : m)));
+        },
+      };
+      const control = createControl({
+        brain,
+        desktop: createDesktop({ display, dir: cwd }),
+        name: 'ot',
+        maxSteps: () => 30,
+        confirm: async (_text, why) => why !== 'danger',
+        openUrl,
+        onStep: ({ step, say }) => progress(`${step}. ${say || '…'}`),
+      });
+      const stop = () => control.stop();
+      signal.addEventListener('abort', stop, { once: true });
+      const r = await control.run(job.prompt);
+      signal.removeEventListener('abort', stop);
+      const how = (r.log || []).map((l, i) => `${i + 1}. ${l}`).join('\n');
+      if (!r.ok && r.error !== 'ask') throw new Error(`${r.error}${r.said ? `: ${r.said}` : ''}\n${how}`);
+      return `${r.said || ''}\n\n${how}`.trim();
+    } finally {
+      for (const p of kids.reverse()) {
+        try {
+          p.kill('SIGTERM');
+        } catch {}
+      }
+      rmSync(cwd, { recursive: true, force: true });
+    }
   },
 };
 

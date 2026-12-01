@@ -32,9 +32,9 @@ const MIN = { w: 288, h: 272 };
 const linux = process.platform === 'linux';
 
 const L = {
-  en: { settings: '⚙️ Settings', talk: '💬 Talk', listen: '🎙️ Listen (Ctrl+Alt+Space)', show: 'Show pet', hide: 'Hide (keeps living)', feed: '🍎 Treat', play: '🎾 Play', byte: '🎮 Play on byte', watch: '📺 Watch the game', stopGame: '⏹ Stop the game', lastGame: 'Last played', moreGames: 'More games', noGames: 'byte: no games (sign in to 7ots.com)', sleep: '💤 Sleep', wake: '☀️ Wake up', still: 'Stay still', quit: 'Quit pet', muteStream: '🔇 Mute stream', unmuteStream: '🔊 Unmute stream', dance: '💃 Dance', aura: '✨ Farm aura', plugins: '🧩 Plugins', noPlugins: 'No plugins yet', morePlugins: 'Get or create plugins…' },
-  es: { settings: '⚙️ Configuración', talk: '💬 Hablar', listen: '🎙️ Escúchame (Ctrl+Alt+Espacio)', show: 'Mostrar mascota', hide: 'Ocultar (sigue viva)', feed: '🍎 Mimar', play: '🎾 Jugar', byte: '🎮 Jugar en byte', watch: '📺 Ver la partida', stopGame: '⏹ Parar la partida', lastGame: 'Último jugado', moreGames: 'Más juegos', noGames: 'byte: sin juegos (entra a 7ots.com)', sleep: '💤 Dormir', wake: '☀️ Despertar', still: 'Quedarse quieta', quit: 'Cerrar mascota', muteStream: '🔇 Silenciar stream', unmuteStream: '🔊 Activar sonido', dance: '💃 Bailar', aura: '✨ Farmear aura', plugins: '🧩 Plugins', noPlugins: 'Aún no hay plugins', morePlugins: 'Buscar o crear plugins…' },
-  pt: { settings: '⚙️ Configurações', talk: '💬 Falar', listen: '🎙️ Me escute (Ctrl+Alt+Espaço)', show: 'Mostrar bichinho', hide: 'Esconder (segue vivo)', feed: '🍎 Mimar', play: '🎾 Brincar', byte: '🎮 Jogar no byte', watch: '📺 Ver a partida', stopGame: '⏹ Parar a partida', lastGame: 'Último jogado', moreGames: 'Mais jogos', noGames: 'byte: sem jogos (entre no 7ots.com)', sleep: '💤 Dormir', wake: '☀️ Acordar', still: 'Ficar parado', quit: 'Fechar bichinho', muteStream: '🔇 Silenciar stream', unmuteStream: '🔊 Ativar som', dance: '💃 Dançar', aura: '✨ Farmar aura', plugins: '🧩 Plugins', noPlugins: 'Ainda sem plugins', morePlugins: 'Buscar ou criar plugins…' },
+  en: { settings: '⚙️ Settings', talk: '💬 Talk', listen: '🎙️ Listen (Ctrl+Alt+Space)', show: 'Show pet', hide: 'Hide (keeps living)', feed: '🍎 Treat', play: '🎾 Play', byte: '🎮 Play on byte', watch: '📺 Watch the game', stopGame: '⏹ Stop the game', lastGame: 'Last played', moreGames: 'More games', noGames: 'byte: no games (sign in to 7ots.com)', sleep: '💤 Sleep', wake: '☀️ Wake up', still: 'Stay still', quit: 'Quit pet', muteStream: '🔇 Mute stream', unmuteStream: '🔊 Unmute stream', dance: '💃 Dance', aura: '✨ Farm aura', plugins: '🧩 Plugins', stopControl: '⏹ Stop using the computer (Ctrl+Alt+Esc)', noPlugins: 'No plugins yet', morePlugins: 'Get or create plugins…' },
+  es: { settings: '⚙️ Configuración', talk: '💬 Hablar', listen: '🎙️ Escúchame (Ctrl+Alt+Espacio)', show: 'Mostrar mascota', hide: 'Ocultar (sigue viva)', feed: '🍎 Mimar', play: '🎾 Jugar', byte: '🎮 Jugar en byte', watch: '📺 Ver la partida', stopGame: '⏹ Parar la partida', lastGame: 'Último jugado', moreGames: 'Más juegos', noGames: 'byte: sin juegos (entra a 7ots.com)', sleep: '💤 Dormir', wake: '☀️ Despertar', still: 'Quedarse quieta', quit: 'Cerrar mascota', muteStream: '🔇 Silenciar stream', unmuteStream: '🔊 Activar sonido', dance: '💃 Bailar', aura: '✨ Farmear aura', plugins: '🧩 Plugins', stopControl: '⏹ Dejar de usar el computador (Ctrl+Alt+Esc)', noPlugins: 'Aún no hay plugins', morePlugins: 'Buscar o crear plugins…' },
+  pt: { settings: '⚙️ Configurações', talk: '💬 Falar', listen: '🎙️ Me escute (Ctrl+Alt+Espaço)', show: 'Mostrar bichinho', hide: 'Esconder (segue vivo)', feed: '🍎 Mimar', play: '🎾 Brincar', byte: '🎮 Jogar no byte', watch: '📺 Ver a partida', stopGame: '⏹ Parar a partida', lastGame: 'Último jogado', moreGames: 'Mais jogos', noGames: 'byte: sem jogos (entre no 7ots.com)', sleep: '💤 Dormir', wake: '☀️ Acordar', still: 'Ficar parado', quit: 'Fechar bichinho', muteStream: '🔇 Silenciar stream', unmuteStream: '🔊 Ativar som', dance: '💃 Dançar', aura: '✨ Farmar aura', plugins: '🧩 Plugins', stopControl: '⏹ Parar de usar o computador (Ctrl+Alt+Esc)', noPlugins: 'Ainda sem plugins', morePlugins: 'Buscar ou criar plugins…' },
 }[LANG] || {};
 const tr = (k) => L[k] || { listen: 'Listen', show: 'Show pet', hide: 'Hide', talk: 'Talk', settings: 'Settings', feed: 'Feed', play: 'Play', sleep: 'Sleep', wake: 'Wake up', still: 'Stay still', quit: 'Quit pet' }[k];
 
@@ -266,7 +266,7 @@ function makeOt(opt = {}) {
     title: '7ots pet',
     icon: ICON,
     backgroundColor: OPAQUE ? '#ffffff' : '#00000000',
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces?.(true);
@@ -339,6 +339,7 @@ function makeOt(opt = {}) {
   const menu = () =>
     Menu.buildFromTemplate([
       win.isVisible() ? { label: tr('hide'), click: () => win.hide() } : { label: tr('show'), click: show },
+      ...(controlling ? [{ label: tr('stopControl'), click: stopControl }] : []),
       { type: 'separator' },
       { label: tr('talk'), click: () => { show(); win.focus(); page('postMessage({ talk: true })'); } },
       { label: tr('listen'), click: listen },
@@ -570,6 +571,8 @@ function makeOt(opt = {}) {
       ...(more.length ? [{ type: 'separator' }, { label: tr('moreGames'), submenu: more.map(item) }] : []),
     ]);
   };
+  // while it uses the computer (control.mjs): Stop in the menus and Ctrl+Alt+Esc, the panic key
+  const stopControl = () => postOt('/control/stop');
   function listen() {
     if (!win.isVisible()) win.showInactive();
     page('postMessage({ listen: true })');
@@ -577,6 +580,9 @@ function makeOt(opt = {}) {
   if (HOST) {
     try {
       globalShortcut.register('CommandOrControl+Alt+Space', listen);
+    } catch {}
+    try {
+      globalShortcut.register('CommandOrControl+Alt+Escape', stopControl);
     } catch {}
     app.on('will-quit', () => globalShortcut.unregisterAll());
   }
@@ -645,6 +651,7 @@ function makeOt(opt = {}) {
   let rects = [];
   let need = null; // what the page really shows: { w, h } (bubble, effects around the body, talk box)
   let busy = false; // bubble or talk box on screen
+  let controlling = false; // using the computer now (pet.html ← broadcast { control })
   let asleep = false; // asleep it stays put (an urgent stir wakes it for a moment, see pet.html)
   const HIT = `(() => {
     const out = [];
@@ -657,7 +664,7 @@ function makeOt(opt = {}) {
     }
     const goal = window.__goal || null;
     window.__goal = null;
-    return { rects: out, goal, need: window.__need?.(), busy: document.body.classList.contains('talking') || document.body.classList.contains('listening') || !!document.querySelector('.bubble.on'), asleep: document.body.classList.contains('asleep') };
+    return { rects: out, goal, need: window.__need?.(), controlling: !!window.__controlling, busy: document.body.classList.contains('talking') || document.body.classList.contains('listening') || !!document.querySelector('.bubble.on'), asleep: document.body.classList.contains('asleep') };
   })()`;
   let hitting = false; // one at a time: a busy renderer doesn't get a queue of them
   const hitTimer = setInterval(() => {
@@ -665,6 +672,7 @@ function makeOt(opt = {}) {
     hitting = true;
     win.webContents.executeJavaScript(HIT).then((r) => {
       ({ rects, busy, asleep } = r);
+      controlling = !!r.controlling;
       need = r.need || null;
       if (r.goal) goTo(r.goal);
     }).catch(() => {}).finally(() => (hitting = false));
@@ -789,6 +797,7 @@ function makeOt(opt = {}) {
       }
     }
     if (m.startsWith('\u00a77view')) return setView(m.slice(6) === '3d');
+    if (m.startsWith('\u00a77show')) return !win.isVisible() && show();
     if (m.startsWith('\u00a77enter')) return enter();
     if (!m.startsWith('\u00a77need')) return;
     try {
@@ -962,8 +971,11 @@ function makeOt(opt = {}) {
     if (still || plan.mode === 'scene' || plan.mode === 'fling') return; // a scene with another ot goes first
     if (goal === 'browser') await new Promise((r) => setTimeout(r, 900)); // let the site open first
     const { minX, maxX, minY, floor } = dispBounds();
-    const c = cursorPoint();
-    const rect = (goal === 'agent' ? await findWindow(TERM) : goal === 'browser' ? await findWindow(BROWSER) : null) || { x: c.x - 1, y: c.y - 1, w: 2, h: 2, cursor: true };
+    // {x, y}: a point on the screen in X11 pixels (where it is clicking while it uses the computer, control.mjs)
+    const at = goal && typeof goal === 'object' && Number.isFinite(goal.x) && Number.isFinite(goal.y) ? goal : null;
+    const k = at && linux ? screen.getPrimaryDisplay().scaleFactor || 1 : 1;
+    const c = at ? { x: at.x / k, y: at.y / k } : cursorPoint();
+    const rect = (at ? null : goal === 'agent' ? await findWindow(TERM) : goal === 'browser' ? await findWindow(BROWSER) : null) || { x: c.x - 1, y: c.y - 1, w: 2, h: 2, cursor: true };
     const cx = rect.x + rect.w / 2;
     // stand beside the window if there is room, otherwise inside it, near its lower corner closest to us
     const half = SMALL.w / 2 + 12;

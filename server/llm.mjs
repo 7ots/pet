@@ -120,7 +120,9 @@ export function toAnthropicMessages(messages) {
   };
   for (const m of messages) {
     if (m.role === 'user') {
-      push('user', [{ type: 'text', text: String(m.content || '(vacío)') }]);
+      // m.images: [{ mediaType, data(base64) }] (la pantalla del control del escritorio), antes del texto
+      const imgs = (m.images || []).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType || 'image/jpeg', data: i.data } }));
+      push('user', [...imgs, { type: 'text', text: String(m.content || '(vacío)') }]);
     } else if (m.role === 'assistant') {
       if (Array.isArray(m.raw) && m.raw.length) {
         push('assistant', m.raw); // tal cual, incluidos los bloques de thinking
@@ -200,6 +202,7 @@ function toOpenAIMessages(messages) {
       };
     }
     if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: String(m.content ?? '') };
+    if (m.images?.length) return { role: 'user', content: [...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mediaType || 'image/jpeg'};base64,${i.data}` } })), { type: 'text', text: String(m.content || '') }] };
     return { role: 'user', content: String(m.content || '') };
   });
 }

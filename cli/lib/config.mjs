@@ -23,6 +23,7 @@
  *            prowl: false,  share which tools work: host, ok and latency of remote integrations go to your 7ots.com ot
  *                           and from there to Prowl's ranking (tooluse.mjs; never the tool, its arguments or results)
  *            screen: false, it looks at the active window and, every screen.every minutes, a screenshot (screen.mjs)
+ *            control: false, it may use the mouse and keyboard to do what you ask (control.mjs; steps ≤ control.maxSteps)
  *            processes: false, it sees which programs run (name, cpu, memory) and can wait for one to finish
  *            logs: false,   it may read the logs of running processes (journal, pm2, docker, a log file) when asked
  *            inbox: false,  it may read your email (apumail inbox) when asked
@@ -41,6 +42,7 @@
  *   character { backstory, style, quirks, examples, scenario, greeting,   the character sheet (chara_card_v2)
  *               letta?: { on, agentId } }                                   persona memory on Letta (LETTA_API_KEY)
  *   screen { every: 5 }  minutes between screenshots
+ *   control { maxSteps: 25 }  most actions one goal may take while it uses the computer (≤ 60)
  *
  * ~/.7ots/keys.json (0600) keeps the keys typed in the wizard under their usual env-var names
  * (and, on a server enrolled with `7ots vm enroll`, its worker token SEVENOTS_VM_TOKEN).
@@ -58,9 +60,10 @@ export const CONFIG_DEFAULTS = Object.freeze({
   brain: { kind: 'lines' },
   voice: { kind: 'browser' },
   pet: { mode: 'ask', annoy: 2, music: 'synth', musicVol: 0.5, entrance: { onStart: false, kind: 'wwe', dance: '' } },
-  access: { agent: true, memory: true, open: true, notify: true, sites: true, prowl: false, screen: false, processes: false, logs: false, inbox: false, vm: false, vmKinds: ['research', 'browse', 'long'], camera: false, activity: false, mail: false, calendar: false, whatsapp: false },
+  access: { agent: true, memory: true, open: true, notify: true, sites: true, prowl: false, screen: false, control: false, processes: false, logs: false, inbox: false, vm: false, vmKinds: ['research', 'browse', 'long'], camera: false, activity: false, mail: false, calendar: false, whatsapp: false },
   senses: { arm: true, holdMs: 600, fps: 5, reflect: true },
   screen: { every: 5 },
+  control: { maxSteps: 25 },
   // conversation memory: recent turns up to `tokens` (≈chars/4), older ones compacted into a summary; 0 = off
   memory: { tokens: 20000 },
   integrations: { orquesta: { on: false }, apumail: { on: false, inbox: '' }, custom: [] },
@@ -78,6 +81,7 @@ export function loadConfig() {
     pet: { ...CONFIG_DEFAULTS.pet, ...c.pet },
     access: { ...CONFIG_DEFAULTS.access, ...c.access },
     screen: { ...CONFIG_DEFAULTS.screen, ...c.screen },
+    control: { ...CONFIG_DEFAULTS.control, ...c.control },
     senses: { ...CONFIG_DEFAULTS.senses, ...c.senses },
     memory: { ...CONFIG_DEFAULTS.memory, ...c.memory },
     integrations: {
