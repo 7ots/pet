@@ -74,7 +74,7 @@ npx @7ots/cli hooks install --claude  # and starts listening to Claude Code
 7ots ask <text>                            "remind me to check email in 10 min", "remember that…"
 7ots reminders [--cancel <id>]             pending reminders and what it remembers
 7ots config                                settings page: brain, what it can see, notes
-7ots hooks install|remove [--claude] [--shell] [--global]
+7ots hooks install|uninstall [--claude] [--shell] [--global]
 7ots status [--line|--json]                pet state (--line: one line for tmux)
 7ots docs                                  everything for coding agents (same as 7ots.com/llms.txt)
 ```

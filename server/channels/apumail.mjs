@@ -43,10 +43,11 @@ export function apumailConfigured(cfg = apumailConfigFromEnv()) {
 }
 
 /**
- * @param {{ agent: ReturnType<import('./agent.mjs').createServerAgent>, log: Function, config?: object, tools?: Function }} deps
+ * @param {{ agent: ReturnType<import('./agent.mjs').createServerAgent>, log: Function, persona?: () => { name: string }, config?: object, tools?: Function }} deps
+ *   persona: el remitente visible es el nombre del agente (no la marca 7ots: contesta él)
  *   tools: extra tools for a mail, decided by sender ({ channel:'email', from, verified } → { tools, run } | null)
  */
-export function createApumailChannel({ agent, log, config = apumailConfigFromEnv(), tools = null }) {
+export function createApumailChannel({ agent, persona = null, log, config = apumailConfigFromEnv(), tools = null }) {
   const cfg = { ...apumailConfigFromEnv({}), ...config };
   const inbox = String(cfg.inbox || '').toLowerCase();
   const token = cfg.token;
@@ -94,7 +95,7 @@ export function createApumailChannel({ agent, log, config = apumailConfigFromEnv
     const res = await fetch(`${base}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...auth },
-      body: JSON.stringify({ to: from, subject: /^re:/i.test(subject) ? subject : `Re: ${subject || teamT()('server.channels.replySubject')}`, text: reply, reply_to_mail_id: mail.id }),
+      body: JSON.stringify({ to: from, subject: /^re:/i.test(subject) ? subject : `Re: ${subject || teamT()('server.channels.replySubject')}`, text: reply, from_name: persona?.().name || undefined, reply_to_mail_id: mail.id }),
       signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) {

@@ -426,7 +426,7 @@ function refreshLetta(agentId) {
  *   confirm  (text) => Promise<boolean>: asks the human (Approve / Reject) before something that acts for them
  *   connect  () => Promise<{ organizationName }>: Orquesta sign-in in their browser (offered while there is no token)
  */
-export function createExtras({ config, brain, system, onLater, confirm = null, connect = null, openPlugin = null, log = () => {} }) {
+export function createExtras({ config, brain, system, onLater, confirm = null, connect = null, openPlugin = null, openPeek = null, log = () => {} }) {
   let projCache = { at: 0, list: [] };
   const orq = () => import('./orquesta.mjs');
   // Orquesta: a token here, or the one connected on 7ots.com for this ot (used through 7ots, never copied here)
@@ -518,6 +518,7 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
         else if (kind === 'api') lines.push(`{"type":"integration","id":"${x.id}","path":"optional /sub/path?query"} (GET the API "${x.name}" at ${x.url})`);
         else lines.push(`{"type":"integration","id":"${x.id}"} (run "${x.name}")`);
       }
+      if (openPeek && c.access?.open !== false) lines.push(`{"type":"peek","url":"https://…","title":"short title"} (open a web page in a small floating window beside you, like a plugin panel: for a video, a live page, a chart or anything they want to keep an eye on while they work; use it when they ask for a mini / floating / small window, picture-in-picture or "beside you"; plain "open" still opens their browser)`);
       if (openPlugin) {
         const pl = safe(pluginsPrompt, '');
         if (pl) lines.push(pl);
@@ -536,6 +537,7 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
       if (a?.type === 'orquesta_connect' && connect) return { type: 'orquesta_connect', extra: true };
       if (a?.type === 'orquesta_list') return { type: 'orquesta_list', extra: true };
       if (a?.type === 'orquesta' && a.text) return { type: 'orquesta', extra: true, project: a.project ? String(a.project).slice(0, 120) : null, text: String(a.text).slice(0, 4000) };
+      if (a?.type === 'peek' && openPeek && typeof a.url === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(a.url)) return { type: 'peek', extra: true, url: a.url.slice(0, 2000), title: String(a.title || '').slice(0, 60) };
       if (a?.type === 'plugin' && a.id && openPlugin) return { type: 'plugin', extra: true, id: String(a.id).slice(0, 32) };
       if (a?.type === 'integration' && a.id) return { type: 'integration', extra: true, id: String(a.id).slice(0, 40), ...(a.tool ? { tool: String(a.tool).slice(0, 80), args: a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {} } : {}), ...(a.path ? { path: String(a.path).slice(0, 300) } : {}) };
       return null;
@@ -600,6 +602,11 @@ export function createExtras({ config, brain, system, onLater, confirm = null, c
           const { id } = await sendToAgent(p.id, a.text);
           follow(id, p.name, lang).catch((e) => log(`orquesta: ${e.message}`));
           return { data: `Sent to the agent of "${p.name}"${p.online === false ? ' (its agent is offline now; it runs when it comes back)' : ''}. Tell them you'll let them know when it answers.` };
+        }
+        if (a.type === 'peek') {
+          if (c.access?.open === false) return { data: '(you are not allowed to open pages: settings → Permissions)' };
+          openPeek(a.url, a.title);
+          return { data: `${a.url} just opened in a small floating window beside you. Tell them in a few words; do not invent what it shows.` };
         }
         if (a.type === 'plugin') {
           const p = getPlugin(a.id);

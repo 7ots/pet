@@ -301,12 +301,13 @@ Keep "say" to a few words in ${lang} (it shows in your bubble). Finish with "don
 
 /**
  * One goal at a time. brain: needs vision (createBrain → .vision). confirm(text) → Promise<boolean>.
+ * enterFree() → true: Enter in a terminal doesn't ask (config.control.enterFree); destructive text still does.
  * onStep({ step, action, point, say }) is called before each action (point in screen pixels, to walk there;
  * null when it works somewhere else: its own screen, a browser tab).
  * run(goal, { desktop }) works on another desktop for that goal: one with start()/close() is opened and closed
  * around it, its hint goes to the brain and its openUrl() handles "open" (mpx.mjs, ownscreen.mjs, webdesk.mjs).
  */
-export function createControl({ brain, desktop = createDesktop(), name = 'ot', lang = () => 'en', maxSteps = () => 25, confirm = async () => false, onStep = () => {}, openUrl = null, log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createControl({ brain, desktop = createDesktop(), name = 'ot', lang = () => 'en', maxSteps = () => 25, enterFree = () => false, confirm = async () => false, onStep = () => {}, openUrl = null, log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let job = null; // { goal, step, stop, history }
 
   async function run(goal, { desktop: d = desktop } = {}) {
@@ -370,7 +371,8 @@ export function createControl({ brain, desktop = createDesktop(), name = 'ot', l
           me.history.push('type: refused (looks like a secret)');
           continue;
         }
-        const why = risk(a, app);
+        let why = risk(a, app);
+        if (why === 'enter' && enterFree() === true) why = null; // the owner's setting; 'danger' always asks
         if (why && !(await confirm(why === 'danger' ? `${name} wants to type: ${a.text.slice(0, 200)}` : `${name} wants to press Enter in ${app.slice(0, 60)}${a.text ? `: ${a.text.slice(0, 160)}` : ''}`, why))) return (result = { ok: false, error: 'rejected' });
         if (me.stop) return (result = { ok: false, error: 'stopped' });
         let r;

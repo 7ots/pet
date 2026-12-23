@@ -50,7 +50,7 @@ const OUTLINES = ['auto', 'none', 'thin', 'bold', 'tone', 'sticker'];
 const MAX_ACC = 16;
 
 const CSS = `
-:host{all:initial;display:block;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ae-fg);
+:host{all:initial;display:block;container-type:inline-size;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ae-fg);
   --ae-bg:#ffffff;--ae-soft:#f4f4fa;--ae-line:#e4e4ee;--ae-fg:#17171f;--ae-muted:#6b6f82;--ae-p:#6d5dfc;--ae-p-soft:#6d5dfc1f;--ae-stage:radial-gradient(circle at 50% 35%,#ffffff,#eceaf7)}
 @media (prefers-color-scheme:dark){:host{--ae-bg:#17171e;--ae-soft:#1f1f28;--ae-line:#2c2c38;--ae-fg:#ececf3;--ae-muted:#9a9db0;--ae-stage:radial-gradient(circle at 50% 35%,#2a2a36,#15151c)}}
 :host([theme=light]){--ae-bg:#ffffff;--ae-soft:#f4f4fa;--ae-line:#e4e4ee;--ae-fg:#17171f;--ae-muted:#6b6f82;--ae-stage:radial-gradient(circle at 50% 35%,#ffffff,#eceaf7)}
@@ -61,9 +61,9 @@ const CSS = `
 .kinds button,.tabs button{font:inherit;border:0;background:transparent;color:var(--ae-muted);padding:7px 12px;border-radius:999px;cursor:pointer}
 .kinds button[aria-pressed=true]{background:var(--ae-p);color:#fff}
 .body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);min-height:460px}
-@media (max-width:760px){.body{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:760px){.body{grid-template-columns:minmax(0,1fr)}}
 .left{border-right:1px solid var(--ae-line);display:flex;flex-direction:column;min-width:0}
-@media (max-width:760px){.left{border-right:0;border-bottom:1px solid var(--ae-line)}}
+@container (max-width:760px){.left{border-right:0;border-bottom:1px solid var(--ae-line)}}
 .stage{position:relative;aspect-ratio:240/270;max-height:420px;margin:0 auto;width:100%;background:var(--ae-stage);touch-action:none;user-select:none}
 .stage>div,.stage>svg{position:absolute;inset:0;width:100%;height:100%}
 .stage .ch3{cursor:grab}

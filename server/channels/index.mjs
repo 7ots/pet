@@ -27,7 +27,7 @@ export function startAgentChannels({ llm, brain, identity = getIdentity, instruc
   const persona = () => personaOf(identity);
   const mailCfg = config.apumail === false ? null : { ...apumailConfigFromEnv(), ...(config.apumail || {}) };
   const chatCfg = config.apuchat === false ? null : { ...apuchatConfigFromEnv(), ...(config.apuchat || {}) };
-  const apumail = mailCfg && apumailConfigured(mailCfg) ? createApumailChannel({ agent, log, config: mailCfg, tools }) : null;
+  const apumail = mailCfg && apumailConfigured(mailCfg) ? createApumailChannel({ agent, persona, log, config: mailCfg, tools }) : null;
   const apuchat = chatCfg && apuchatConfigured(chatCfg) ? createApuchatChannel({ agent, persona, log, config: chatCfg, tools }) : null;
   apumail?.start();
   apuchat?.start();

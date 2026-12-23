@@ -124,6 +124,27 @@ export function removeShellHooks() {
   return touched;
 }
 
+export function checkClaudeHooks(opts = {}) {
+  const file = claudeSettingsFile(opts);
+  if (!existsSync(file)) return { installed: false, file };
+  const s = readJson(file, {}) || {};
+  const installed = CLAUDE_EVENTS.some((ev) =>
+    (s.hooks?.[ev] || []).some((g) => (g.hooks || []).some(isOurs))
+  );
+  return { installed, file };
+}
+
+export function checkShellHooks() {
+  const rcs = [];
+  for (const rc of ['.bashrc', '.zshrc']) {
+    const f = join(homedir(), rc);
+    if (!existsSync(f)) continue;
+    const text = readFileSync(f, 'utf8');
+    rcs.push({ file: f, active: text.includes(RC_LINE) });
+  }
+  return rcs;
+}
+
 /** Hides what looks like a secret before a command reaches the pet (and maybe an AI). */
 export function redact(cmd) {
   return String(cmd || '')

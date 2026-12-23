@@ -8,6 +8,7 @@
  * y el DM al equipo salen en el idioma del servidor (LOCALE, ver server/i18n.mjs).
  */
 
+import { MAIL_NAME, mailHtml } from './mail-html.mjs';
 import { openHandoff } from './apuchat-relay.mjs';
 import { i18nError, teamT } from './i18n.mjs';
 
@@ -55,7 +56,7 @@ export async function sendApumail(body, env = process.env) {
   return { ok: true, ticketId: out.message_id || out.provider_id || null };
 }
 
-/** Cuerpo para /inbox/:address/send. Solo texto: el contenido viene del usuario y del LLM. */
+/** Cuerpo para /inbox/:address/send. El contenido viene del usuario y del LLM: en el HTML va escapado y sin enlaces. */
 export function buildApumailPayload({ to, subject, message, replyTo, category, user, page, transcript = [] }) {
   const t = teamT(); // lo lee el equipo: idioma del servidor
   const cat = category || t('server.contact.mail.otherCategory');
@@ -71,11 +72,13 @@ export function buildApumailPayload({ to, subject, message, replyTo, category, u
     user ? t('server.contact.mail.userLine', { user: clip(JSON.stringify(user), 500) }) : t('server.contact.mail.anonymous'),
     '',
     convo ? `${t('server.contact.mail.conversation')}\n${convo}` : '',
-  ].join('\n');
+  ].join('\n').slice(0, 100000);
   return {
     to, // fijo en el servidor (APUMAIL_TO): el LLM nunca elige el destinatario
     subject: clip(`[${cat}] ${subject}`, 256),
-    text: text.slice(0, 100000),
+    text,
+    html: mailHtml(text),
+    from_name: MAIL_NAME,
     reply_to: replyTo, // responder al correo llega directamente al visitante
   };
 }

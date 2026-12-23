@@ -107,6 +107,16 @@ test('asks before Enter in a terminal; a no ends it', async () => {
   assert.equal(desktop.acts.length, 0);
 });
 
+test('enterFree: Enter in a terminal goes ahead, destructive text still asks', async () => {
+  const desktop = fakeDesktop({ app: 'gnome-terminal-server — bash' });
+  const asked = [];
+  const brain = brainSaying({ action: 'type', text: 'ls -la\n' }, { action: 'key', keys: 'Return' }, { action: 'type', text: 'sudo rm -rf /tmp/x\n' });
+  const r = await createControl({ brain, desktop, ...opts, enterFree: () => true, confirm: async (t, why) => (asked.push(why), false) }).run('list files');
+  assert.equal(r.error, 'rejected');
+  assert.deepEqual(asked, ['danger']);
+  assert.deepEqual(desktop.acts.map((a) => a.type), ['type', 'key']);
+});
+
 test('never types secrets, and keeps to the step limit', async () => {
   const desktop = fakeDesktop();
   const brain = { vision: true, kind: 'api', think: async () => '{"action":"type","text":"sk-abcdefghijklmnopqrstuvwxyz"}' };

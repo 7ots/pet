@@ -3,7 +3,8 @@
 Vosk runs on this computer and nothing is recorded or sent: it only reads the words to look for the trigger.
 Free recognition of a whole room takes a full core, so it runs on a grammar: the trigger plus a few hundred common
 words, which soak up everything else ("oye, dónde…" stays "oye donde", not "oye dobi") at ~10% of a core. A name the
-model doesn't know (most invented ones) can't go in a grammar: then it's free recognition and a sounds-like match.
+model doesn't know (most invented ones) can't go in a grammar as is: it goes in as two words it does know that sound
+the same ("oski" → "os ki", "oz qui"). With no such pair, it's free recognition and a sounds-like match.
 python wake-local.py --setup <model dir> <url> downloads and unzips the small model (~40-50 MB) once."""
 import json
 import os
@@ -85,9 +86,34 @@ has = lambda x: vosk._c.vosk_model_find_word(model._handle, x.encode()) >= 0
 nm = ' '.join(target)
 known = all(has(x) for x in target)
 calls_k = [c for c in CALL if has(c)]
-if known:
+
+
+def spellings(s):
+    # the ways to write what sounds like s that the model has as a word
+    out = {''}
+    i = 0
+    while i < len(s):
+        two = s[i:i + 2]
+        n = 2 if two in ('qu', 'll') else 1
+        c = s[i:i + n]
+        soft = s[i + n:i + n + 1] in ('e', 'i')
+        if c in ('k', 'qu') or (c == 'c' and not soft):
+            alt = ['k', 'qu'] if soft else ['k', 'c']
+        else:
+            alt = {'s': ['s', 'z'], 'z': ['s', 'z'], 'b': ['b', 'v'], 'v': ['b', 'v'], 'll': ['ll', 'y'], 'y': ['y', 'i', 'll'], 'i': ['i', 'y']}.get(c, [c])
+        out = {o + a for o in out for a in alt}
+        i += n
+    return sorted(w for o in out for w in (o, 'h' + o) if has(w))
+
+
+names = [nm] if known else []
+if not known and len(target) == 1:
+    names = [f'{a} {b}' for i in range(2, len(nm) - 1) for a in spellings(nm[:i]) for b in spellings(nm[i:])][:24]
+if names:
     words = sorted({w for w in map(norm, COMMON) if has(w)} - set(target) - set(calls_k))
-    rec = vosk.KaldiRecognizer(model, 16000, json.dumps([f'{c} {nm}' for c in calls_k] + [nm] + calls_k + words + ['[unk]']))
+    if not known:
+        slack = 0  # the grammar already did the guessing
+    rec = vosk.KaldiRecognizer(model, 16000, json.dumps([f'{c} {x}' for c in calls_k for x in names] + (names if known else []) + calls_k + words + ['[unk]']))
 else:
     rec = vosk.KaldiRecognizer(model, 16000)
 q = queue.Queue()

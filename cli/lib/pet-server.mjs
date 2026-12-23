@@ -448,6 +448,7 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
     name: identity.name,
     lang: () => ({ es: 'Spanish', pt: 'Portuguese' })[controlLang] || 'English',
     maxSteps: () => config.control?.maxSteps,
+    enterFree: () => config.control?.enterFree === true,
     confirm,
     openUrl,
     log,
@@ -525,6 +526,7 @@ export function startPetServer({ port = PET_PORT, log = () => {} } = {}) {
       confirm,
       connect: connectOrquesta,
       openPlugin: (id) => broadcast({ plugin: { open: id } }), // the desktop shell opens its panel beside the ot
+      openPeek: (url, title) => broadcast({ peek: { url, title } }), // a web page in a small floating window beside it
       onLater: (text) => {
         lastSpoke = Date.now();
         pet.lastTalk = lastSpoke;
@@ -1534,6 +1536,7 @@ ${keys.map((k) => FIELDS[k]).join('\n')}`;
     }
     if (d.screen?.every !== undefined) next.screen.every = Math.max(1, Math.min(60, Math.round(Number(d.screen.every)) || 5));
     if (d.control?.maxSteps !== undefined) next.control = { ...next.control, maxSteps: Math.max(1, Math.min(60, Math.round(Number(d.control.maxSteps)) || 25)) };
+    if (typeof d.control?.enterFree === 'boolean') next.control = { ...next.control, enterFree: d.control.enterFree };
     if (d.control?.target !== undefined) next.control = { ...next.control, target: ['mine', 'cursor', 'screen'].includes(d.control.target) ? d.control.target : 'mine' };
     let reload = false;
     if (d.voice) {

@@ -39,7 +39,7 @@ comments on what happens and has needs (food, energy, fun, levels).
    - terminal: `npx -y @7ots/cli pet --mode terminal` (needs its own terminal: ask the user to run it)
    Always use --detach from an agent so the command returns.
 3. To let it react to your work: `npx -y @7ots/cli hooks install --claude` (Claude Code hooks in this project) and/or
-   `--shell` (bash/zsh). Remove with `npx -y @7ots/cli hooks remove`.
+   `--shell` (bash/zsh). Remove with `npx -y @7ots/cli hooks uninstall`. Check status with `npx -y @7ots/cli hooks status`.
 4. Care: `7ots feed`, `7ots play`, `7ots sleep`, `7ots status`, `7ots say "<text>"`, `7ots stop`.
 
 ## Join an apuchat meet video call with this identity

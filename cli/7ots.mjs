@@ -14,7 +14,7 @@ import { t, cliLang } from './lib/i18n.mjs';
 import { ensureHome, homeFile, PET_PORT, PKG_ROOT } from './lib/paths.mjs';
 import { applyEvent, loadPet, savePet, tick, view } from './lib/pet-core.mjs';
 import { petAlive, petToken, postPet, startPetServer } from './lib/pet-server.mjs';
-import { fromClaudeHook, installClaudeHooks, installShellHooks, redact, removeClaudeHooks, removeShellHooks } from './lib/hooks.mjs';
+import { checkClaudeHooks, checkShellHooks, fromClaudeHook, installClaudeHooks, installShellHooks, redact, removeClaudeHooks, removeShellHooks } from './lib/hooks.mjs';
 import { detectProject, findHtml, installHtml, platformLink, pretty, snippet } from './lib/install.mjs';
 import { llmsTxt, promptText } from './lib/prompts.mjs';
 import { openUrl, graphical } from './lib/open.mjs';
@@ -530,12 +530,22 @@ async function cmdStop() {
 function cmdHooks({ pos, flags }) {
   const action = pos[0] || 'install';
   const both = !flags.claude && !flags.shell;
+  if (action === 'status') {
+    const project = checkClaudeHooks({ global: false });
+    const global = checkClaudeHooks({ global: true });
+    console.log(t('hooks.statusProject', { state: project.installed ? t('hooks.statusOn') : t('hooks.statusOff') }));
+    console.log(t('hooks.statusGlobal', { state: global.installed ? t('hooks.statusOn') : t('hooks.statusOff') }));
+    for (const rc of checkShellHooks()) {
+      console.log(t('hooks.statusShell', { file: rc.file, state: rc.active ? t('hooks.statusOn') : t('hooks.statusOff') }));
+    }
+    return;
+  }
   if (action === 'remove' || action === 'uninstall') {
     if (both || flags.claude) removeClaudeHooks({ global: !!flags.global });
     if (both || flags.shell) removeShellHooks();
     return console.log(t('hooks.removed'));
   }
-  if (action !== 'install') return fail('7ots hooks install|remove [--claude] [--shell] [--global]');
+  if (action !== 'install') return fail('7ots hooks install|uninstall|status [--claude] [--shell] [--global]');
   if (both || flags.claude) console.log(t('hooks.claude', { file: pretty(installClaudeHooks({ global: !!flags.global })) }));
   if (flags.shell) {
     const files = installShellHooks();

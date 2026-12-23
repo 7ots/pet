@@ -3,7 +3,7 @@
  * formulario de contacto/feedback del sitio y aviso de alta de cuentas nuevas.
  *
  * Salen por la API de envío de un buzón permanente de apumail.com:
- *   NOTIFY_MAIL_INBOX   buzón remitente (p. ej. 7ots@apumail.com) · NOTIFY_MAIL_TOKEN su token
+ *   NOTIFY_MAIL_INBOX   buzón remitente (prod: notify@7ots.com) · NOTIFY_MAIL_TOKEN su token
  *   CONTACT_TO          destino del formulario de contacto/feedback (defecto maestro@apumail.com)
  *   SIGNUP_NOTIFY_EMAIL destino del aviso de alta (defecto maestro@apumail.com)
  *   APUMAIL_API         defecto https://api.apumail.com
@@ -11,11 +11,13 @@
  * Es independiente de PLATFORM_MAIL_* (enlace mágico de acceso), que sigue apagado mientras no se configure.
  */
 
+import { MAIL_NAME, mailHtml } from './mail-html.mjs';
+
 const env = process.env;
 export const notifyConfigured = () => !!(env.NOTIFY_MAIL_INBOX && env.NOTIFY_MAIL_TOKEN);
 const clip = (s, n) => String(s ?? '').replace(/\r/g, '').slice(0, n).trim();
 
-/** Envía un correo de texto plano desde el buzón de avisos. Lanza si falla. */
+/** Envía un correo (texto plano y su HTML con la marca) desde el buzón de avisos. Lanza si falla. */
 export async function sendNotify({ to, subject, text, replyTo }) {
   if (!notifyConfigured()) {
     const e = new Error('notify mail not configured');
@@ -23,7 +25,8 @@ export async function sendNotify({ to, subject, text, replyTo }) {
     throw e;
   }
   const api = (env.APUMAIL_API || 'https://api.apumail.com').replace(/\/$/, '');
-  const body = { to, subject: clip(subject, 256), text: clip(text, 100000) };
+  const plain = clip(text, 100000);
+  const body = { to, subject: clip(subject, 256), text: plain, html: mailHtml(plain), from_name: MAIL_NAME };
   if (replyTo) body.reply_to = replyTo;
   const res = await fetch(`${api}/api/v1/inbox/${encodeURIComponent(env.NOTIFY_MAIL_INBOX.toLowerCase())}/send`, {
     method: 'POST',

@@ -23,7 +23,7 @@ const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 /** Páginas que llevan el pie común (las demás son apps/embeds con su propia UI). */
 const FOOTER_PAGES = new Set(['site/start/index.html', 'site/index.html']);
 /** Páginas indexables (sitemap). */
-const PUBLIC_PAGES = ['/site/start/', '/site/', '/site/pet/', '/site/plaza/', '/site/contact/', '/site/privacy/', '/site/terms/'];
+const PUBLIC_PAGES = ['/site/start/', '/site/', '/site/pet/', '/site/plaza/', '/site/contact/', '/site/privacy/', '/site/terms/', '/site/delete-account/'];
 
 // ───────────────────────────── idioma ─────────────────────────────
 
@@ -216,6 +216,13 @@ function legalBody(lang, doc) {
   return `<article class="ots-legal-doc"><h1>${esc(d.title)}</h1><p class="ots-lead">${esc(d.lead)}</p>${secs}<p class="ots-updated">${esc(L.updated)}: <time datetime="${UPDATED}">${UPDATED}</time></p></article>`;
 }
 
+/** /site/delete-account/: cómo borrar la cuenta (Google Play y App Store piden esta URL); ?done=1 tras borrarla. */
+function deleteAccountBody(lang, url) {
+  const d = LEGAL[lang].deleteAccount;
+  if (url.searchParams.get('done') === '1') return `<article class="ots-legal-doc"><h1>${esc(d.doneTitle)}</h1><p class="ots-lead">${esc(d.doneLead)}</p><p><a href="/site/start/${lang === 'en' ? '' : `?lang=${lang}`}">${esc(LEGAL[lang].contact.back)}</a></p></article>`;
+  return legalBody(lang, 'deleteAccount').replace('</p>', `</p><p><a class="ots-btn" href="/app/#delete-account">${esc(d.go)}</a></p>`);
+}
+
 function contactBody(lang, url) {
   const L = LEGAL[lang].contact;
   const t = STRINGS[lang];
@@ -362,7 +369,7 @@ export function createSite({ send, clientIp, originOf }) {
       res.end(req.method === 'HEAD' ? undefined : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`);
       return true;
     }
-    const m = p.match(/^\/site\/(privacy|terms|contact)(\/?)$/);
+    const m = p.match(/^\/site\/(privacy|terms|contact|delete-account)(\/?)$/);
     if (m && get) {
       if (!m[2]) {
         res.writeHead(301, { Location: `${p}/${url.search}` });
@@ -371,10 +378,11 @@ export function createSite({ send, clientIp, originOf }) {
       }
       const lang = siteLocale(req, url);
       const doc = m[1];
+      const key = doc === 'delete-account' ? 'deleteAccount' : doc;
       const L = LEGAL[lang];
-      const body = doc === 'contact' ? contactBody(lang, url) : legalBody(lang, doc);
-      const sub = url.searchParams.has('sent') || url.searchParams.has('error');
-      html(res, 200, pageShell(req, url, { lang, path: `/site/${doc}/`, title: L[doc].title, description: L[doc].lead, body, noindex: sub }), req);
+      const body = doc === 'contact' ? contactBody(lang, url) : doc === 'delete-account' ? deleteAccountBody(lang, url) : legalBody(lang, doc);
+      const sub = url.searchParams.has('sent') || url.searchParams.has('error') || url.searchParams.has('done');
+      html(res, 200, pageShell(req, url, { lang, path: `/site/${doc}/`, title: L[key].title, description: L[key].lead, body, noindex: sub }), req);
       return true;
     }
     return false;

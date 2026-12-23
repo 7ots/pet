@@ -60,6 +60,8 @@ function servePlugins() {
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // it talks without a click
+// Chromium's gain control would move the system's microphone volume (and leave it low for every app): digital gain only
+app.commandLine.appendSwitch('disable-features', 'WebRtcAllowInputVolumeAdjustment,kWebRtcAllowInputVolumeAdjustment');
 if (linux && !OPAQUE) {
   // Transparent windows on Linux: these avoid the black/grey box on most X11 setups.
   app.commandLine.appendSwitch('enable-transparent-visuals');
@@ -451,6 +453,33 @@ function makeOt(opt = {}) {
     pluginWins.set(id, pw);
     pw.loadURL(`${origin}/${file}`);
   };
+  // ── peek: a web page the ot was asked to open "in a mini window", floating beside it like a plugin's panel.
+  // Any https/http page, so it runs sandboxed in a session of its own (nothing shared with the ot's pages);
+  // a new window it asks for goes to the browser. One at a time: a new peek replaces the page.
+  let peekWin = null;
+  const openPeek = ({ url: u, title: t } = {}) => {
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(String(u || ''))) return;
+    const title = `🔎 ${String(t || '').slice(0, 60) || new URL(u).hostname}`;
+    if (peekWin && !peekWin.isDestroyed()) return peekWin.setTitle(title), peekWin.loadURL(u).catch(() => {}), peekWin.showInactive(), win.moveTop();
+    const w = 480;
+    const h = 320;
+    const [wx, wy] = win.getPosition();
+    const a = curArea();
+    const x = Math.max(a.x, Math.min(a.x + a.width - w, wx + size.w / 2 + 40));
+    const y = Math.max(a.y, Math.min(a.y + a.height - h, wy + size.h - h));
+    const ses = session.fromPartition('7ots-peek');
+    ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen'));
+    peekWin = new BrowserWindow({ x, y, width: w, height: h, minWidth: 200, minHeight: 120, alwaysOnTop: true, title, icon: ICON, autoHideMenuBar: true, backgroundColor: '#0b0b12', show: false, webPreferences: { session: ses, contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false } });
+    peekWin.removeMenu?.();
+    peekWin.setAlwaysOnTop(true, 'floating');
+    peekWin.on('page-title-updated', (e) => e.preventDefault()); // keeps the title it was given
+    peekWin.webContents.setWindowOpenHandler(({ url: n }) => (/^https?:\/\//.test(n) && shell.openExternal(n).catch(() => {}), { action: 'deny' }));
+    peekWin.webContents.on('will-navigate', (e, n) => /^https?:\/\//.test(String(n)) || e.preventDefault());
+    peekWin.webContents.on('will-attach-webview', (e) => e.preventDefault());
+    peekWin.once('ready-to-show', () => (peekWin.showInactive(), win.moveTop()));
+    peekWin.on('closed', () => (peekWin = null));
+    peekWin.loadURL(u).catch(() => {});
+  };
   const pluginMenu = async () => {
     const [pl] = await pluginLibs().catch(() => [null]);
     const ps = (pl?.activePlugins() || []).filter((p) => p.manifest.panel);
@@ -791,6 +820,13 @@ function makeOt(opt = {}) {
         return;
       }
     }
+    if (m.startsWith('\u00a77peek')) {
+      try {
+        return FULL && openPeek(JSON.parse(m.slice(6)));
+      } catch {
+        return;
+      }
+    }
     if (m.startsWith('\u00a77plugin')) {
       try {
         const d = JSON.parse(m.slice(8));
@@ -1015,6 +1051,8 @@ function makeOt(opt = {}) {
     clearInterval(stepTimer);
     clearInterval(hitTimer);
     clearInterval(mouseTimer);
+    // without its ot the shell leaves: the hidden camera window alone would keep it (and the shortcuts) alive
+    if (HOST) app.quit();
   });
 
   // ── What the director (scenes between ots, see director.cjs) can do with this one ──

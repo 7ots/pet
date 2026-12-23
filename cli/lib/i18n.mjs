@@ -23,7 +23,7 @@ const M = {
   7ots plugin [add|open|new|publish] …       plugins: windows and tools for your ot
   7ots senses [status|rules|pause [min]|resume|reflect|forget]  what it notices (camera, apps, mail) and its rules
   7ots config [--print]                      settings page: brain, what it can see, notes
-  7ots hooks install|remove [--claude] [--shell] [--global]
+  7ots hooks install|uninstall [--claude] [--shell] [--global]
   7ots meet --new | "<invite or call URL>"    join apuchat meet with this identity
   7ots prompt [identity|install|pet|meet|all] prompts for coding agents
   7ots docs                                  everything for coding agents (same as https://7ots.com/llms.txt)
@@ -49,7 +49,7 @@ Docs: https://7ots.com/llms.txt`,
     'usage.pet': "7ots pet [--mode desktop|terminal|browser|auto] [--detach] [--opaque] [--3d] [--tmux] [--compact]\n\n  --mode      desktop: a small window on your screen (Electron, ~100 MB the first time)\n              terminal: drawn in this terminal · browser: a tab · auto: desktop if there is a screen\n  --detach    return right away (the pet keeps living in the background; stop it with 7ots stop)\n  --opaque    solid background in desktop mode (when transparency shows a box, common on Linux)\n  --3d        the ot as a 3D plush (WebGL; falls back to 2D)\n  --tmux      open the terminal pet in a tmux side pane\n  --compact   small terminal drawing (for narrow panes)\n\nCare: 7ots feed | play | sleep | wake | say <text> | status [--line] | stop",
     'usage.new': "7ots new [--seed s] [--name n] [--lang en|es|pt] [--global] [--force] [--json]",
     'usage.install': "7ots install [--target html|self|print] [file]\n\n  html (default)  insert the widget before </body> of index.html (., public/, src/, static/, www/, site/) or [file]\n  self            prepare the identity for your own 7ots server\n  print           only print the snippet",
-    'usage.hooks': "7ots hooks install|remove [--claude] [--shell] [--global]\n\n  --claude   Claude Code hooks (this project, or every project with --global)\n  --shell    bash/zsh hook (~/.bashrc, ~/.zshrc)",
+    'usage.hooks': "7ots hooks install|uninstall|status [--claude] [--shell] [--global]\n\n  --claude   Claude Code hooks (this project, or every project with --global)\n  --shell    bash/zsh hook (~/.bashrc, ~/.zshrc)",
     'usage.meet': "7ots meet --new [--minutes n]\n7ots meet \"<invite text or https://meet.apuchat.com/call#c=…&t=…&p=… link>\" [--minutes n]",
     'usage.status': "7ots status [--line|--json]\n\n  --line   one short line (for the tmux status bar: set -g status-right \"#(7ots status --line)\")",
     'install.endpointLocal': 'The widget talks to a 7ots proxy at /api/agent. Run one next to your site:\n  IDENTITY_FILE={file} npx -y @7ots/cli server\n(or host it on 7ots.com: {app})',
@@ -80,6 +80,11 @@ Docs: https://7ots.com/llms.txt`,
     'hooks.shellNone': 'No ~/.bashrc or ~/.zshrc found; source ~/.7ots/shell.sh from your shell.',
     'hooks.removed': 'Hooks removed.',
     'hooks.reload': 'Open a new terminal (or "source ~/.bashrc") for the shell hook to start.',
+    'hooks.statusProject': 'Claude Code hooks (this project): {state}',
+    'hooks.statusGlobal': 'Claude Code hooks (global):       {state}',
+    'hooks.statusShell': 'Shell hook ({file}): {state}',
+    'hooks.statusOn': 'installed',
+    'hooks.statusOff': 'not installed',
     'meet.creating': 'Creating a call…',
     'meet.open': 'Open this link to talk with {name} (it has the keys, keep it to yourself):\n  {url}',
     'meet.badInvite': 'That is not a meet invite. Use the "Channel id / Token / PIN" text or a …/call#c=…&t=… link, or --new.',
@@ -219,7 +224,7 @@ Docs: https://7ots.com/llms.txt`,
   7ots plugin [add|open|new|publish] …       plugins: ventanas y herramientas para tu ot
   7ots senses [status|rules|pause [min]|resume|reflect|forget]  lo que nota (cámara, apps, correo) y sus reglas
   7ots config [--print]                      ajustes: cerebro, qué puede ver, notas
-  7ots hooks install|remove [--claude] [--shell] [--global]
+  7ots hooks install|uninstall [--claude] [--shell] [--global]
   7ots meet --new | "<invitación o enlace>"   entra a apuchat meet con esta identidad
   7ots prompt [identity|install|pet|meet|all] prompts para agentes de código
   7ots docs                                  todo para agentes de código (igual que https://7ots.com/llms.txt)
@@ -245,7 +250,7 @@ Docs: https://7ots.com/llms.txt`,
     'usage.pet': "7ots pet [--mode desktop|terminal|browser|auto] [--detach] [--opaque] [--3d] [--tmux] [--compact]\n\n  --mode      desktop: una ventanita en tu pantalla (Electron, ~100 MB la primera vez)\n              terminal: dibujado en esta terminal · browser: una pestaña · auto: desktop si hay pantalla\n  --detach    vuelve enseguida (la mascota sigue en segundo plano; se detiene con 7ots stop)\n  --opaque    fondo sólido en modo desktop (si la transparencia muestra un recuadro, común en Linux)\n  --3d        el ot como peluche 3D (WebGL; si no hay, 2D)\n  --tmux      abre la mascota de terminal en un panel lateral de tmux\n  --compact   dibujo pequeño en la terminal (para paneles estrechos)\n\nCuidados: 7ots feed | play | sleep | wake | say <texto> | status [--line] | stop",
     'usage.new': "7ots new [--seed s] [--name n] [--lang en|es|pt] [--global] [--force] [--json]",
     'usage.install': "7ots install [--target html|self|print] [archivo]\n\n  html (defecto)  inserta el widget antes de </body> de index.html (., public/, src/, static/, www/, site/) o [archivo]\n  self            prepara la identidad para tu propio servidor 7ots\n  print           solo imprime el snippet",
-    'usage.hooks': "7ots hooks install|remove [--claude] [--shell] [--global]\n\n  --claude   hooks de Claude Code (este proyecto, o todos con --global)\n  --shell    hook de bash/zsh (~/.bashrc, ~/.zshrc)",
+    'usage.hooks': "7ots hooks install|uninstall|status [--claude] [--shell] [--global]\n\n  --claude   hooks de Claude Code (este proyecto, o todos con --global)\n  --shell    hook de bash/zsh (~/.bashrc, ~/.zshrc)",
     'usage.meet': "7ots meet --new [--minutes n]\n7ots meet \"<texto de invitación o enlace https://meet.apuchat.com/call#c=…&t=…&p=…>\" [--minutes n]",
     'usage.status': "7ots status [--line|--json]\n\n  --line   una línea corta (para la barra de tmux: set -g status-right \"#(7ots status --line)\")",
     'install.endpointLocal': 'El widget habla con un proxy 7ots en /api/agent. Levanta uno junto a tu web:\n  IDENTITY_FILE={file} npx -y @7ots/cli server\n(o alójalo en 7ots.com: {app})',
@@ -276,6 +281,11 @@ Docs: https://7ots.com/llms.txt`,
     'hooks.shellNone': 'No hay ~/.bashrc ni ~/.zshrc; carga ~/.7ots/shell.sh desde tu shell.',
     'hooks.removed': 'Hooks quitados.',
     'hooks.reload': 'Abre una terminal nueva (o «source ~/.bashrc») para activar el hook de la shell.',
+    'hooks.statusProject': 'Hooks de Claude Code (este proyecto): {state}',
+    'hooks.statusGlobal': 'Hooks de Claude Code (global):        {state}',
+    'hooks.statusShell': 'Hook de la shell ({file}): {state}',
+    'hooks.statusOn': 'instalados',
+    'hooks.statusOff': 'no instalados',
     'meet.creating': 'Creando una llamada…',
     'meet.open': 'Abre este enlace para hablar con {name} (lleva las claves, no lo compartas):\n  {url}',
     'meet.badInvite': 'Eso no es una invitación de meet. Usa el texto «Channel id / Token / PIN» o un enlace …/call#c=…&t=…, o --new.',
@@ -415,7 +425,7 @@ Docs: https://7ots.com/llms.txt`,
   7ots plugin [add|open|new|publish] …       plugins: janelas e ferramentas para o seu ot
   7ots senses [status|rules|pause [min]|resume|reflect|forget]  o que ele nota (câmera, apps, e-mail) e suas regras
   7ots config [--print]                      ajustes: cérebro, o que pode ver, notas
-  7ots hooks install|remove [--claude] [--shell] [--global]
+  7ots hooks install|uninstall [--claude] [--shell] [--global]
   7ots meet --new | "<convite ou link>"       entra no apuchat meet com esta identidade
   7ots prompt [identity|install|pet|meet|all] prompts para agentes de código
   7ots docs                                  tudo para agentes de código (igual a https://7ots.com/llms.txt)
@@ -441,7 +451,7 @@ Docs: https://7ots.com/llms.txt`,
     'usage.pet': "7ots pet [--mode desktop|terminal|browser|auto] [--detach] [--opaque] [--3d] [--tmux] [--compact]\n\n  --mode      desktop: uma janelinha na tela (Electron, ~100 MB na primeira vez)\n              terminal: desenhado neste terminal · browser: uma aba · auto: desktop se houver tela\n  --detach    volta na hora (o bichinho segue em segundo plano; pare com 7ots stop)\n  --opaque    fundo sólido no modo desktop (quando a transparência mostra um quadro, comum no Linux)\n  --3d        o ot como pelúcia 3D (WebGL; sem ele, 2D)\n  --tmux      abre o bichinho de terminal num painel lateral do tmux\n  --compact   desenho pequeno no terminal (para painéis estreitos)\n\nCuidados: 7ots feed | play | sleep | wake | say <texto> | status [--line] | stop",
     'usage.new': "7ots new [--seed s] [--name n] [--lang en|es|pt] [--global] [--force] [--json]",
     'usage.install': "7ots install [--target html|self|print] [arquivo]\n\n  html (padrão)   insere o widget antes de </body> do index.html (., public/, src/, static/, www/, site/) ou [arquivo]\n  self            prepara a identidade para o seu próprio servidor 7ots\n  print           só imprime o snippet",
-    'usage.hooks': "7ots hooks install|remove [--claude] [--shell] [--global]\n\n  --claude   hooks do Claude Code (este projeto, ou todos com --global)\n  --shell    hook de bash/zsh (~/.bashrc, ~/.zshrc)",
+    'usage.hooks': "7ots hooks install|uninstall|status [--claude] [--shell] [--global]\n\n  --claude   hooks do Claude Code (este projeto, ou todos com --global)\n  --shell    hook de bash/zsh (~/.bashrc, ~/.zshrc)",
     'usage.meet': "7ots meet --new [--minutes n]\n7ots meet \"<texto do convite ou link https://meet.apuchat.com/call#c=…&t=…&p=…>\" [--minutes n]",
     'usage.status': "7ots status [--line|--json]\n\n  --line   uma linha curta (para a barra do tmux: set -g status-right \"#(7ots status --line)\")",
     'install.endpointLocal': 'O widget fala com um proxy 7ots em /api/agent. Suba um junto do seu site:\n  IDENTITY_FILE={file} npx -y @7ots/cli server\n(ou hospede no 7ots.com: {app})',
@@ -472,6 +482,11 @@ Docs: https://7ots.com/llms.txt`,
     'hooks.shellNone': 'Não há ~/.bashrc nem ~/.zshrc; carregue ~/.7ots/shell.sh no seu shell.',
     'hooks.removed': 'Hooks removidos.',
     'hooks.reload': 'Abra um terminal novo (ou «source ~/.bashrc») para ativar o hook do shell.',
+    'hooks.statusProject': 'Hooks do Claude Code (este projeto): {state}',
+    'hooks.statusGlobal': 'Hooks do Claude Code (global):       {state}',
+    'hooks.statusShell': 'Hook do shell ({file}): {state}',
+    'hooks.statusOn': 'instalados',
+    'hooks.statusOff': 'não instalados',
     'meet.creating': 'Criando uma chamada…',
     'meet.open': 'Abra este link para falar com {name} (tem as chaves, não compartilhe):\n  {url}',
     'meet.badInvite': 'Isso não é um convite do meet. Use o texto «Channel id / Token / PIN» ou um link …/call#c=…&t=…, ou --new.',
